@@ -1,46 +1,97 @@
-// Follow this setup guide to integrate the Deno language server with your editor:
-// https://deno.land/manual/getting_started/setup_your_environment
-// This enables autocomplete, go to definition, etc.
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import pdf from "npm:pdf-parse@1.1.1/lib/pdf-parse.js"
+import { createClient } from "npm:@supabase/supabase-js@2"
 
-// Setup type definitions for built-in Supabase Runtime APIs
-import "@supabase/functions-js/edge-runtime.d.ts";
-import { withSupabase } from "@supabase/server";
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
 
-console.log("Hello from Functions!");
+// 1. Inicializamos el cliente de Supabase con permisos de administrador (Service Role)
+const supabaseAdmin = createClient(
+  Deno.env.get('SUPABASE_URL') ?? '',
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '' // Esta variable ya viene configurada por defecto en Supabase
+)
 
-// This endpoint uses 'publishable' | 'secret' access, apiKey is required.
-// Use publishable for Client-facing, key-validated endpoints
-// Use secret for Server-to-server, internal calls
-export default {
-  fetch: withSupabase({ auth: ["publishable", "secret"] }, async (req, ctx) => {
-    // Called by another service with a secret key
-    // ctx.supabaseAdmin bypasses RLS — use for privileged operations
-    /*
-    if (ctx.authMode === "secret") {
-      const { user_id } = await req.json();
-      const { data } = await ctx.supabaseAdmin.auth.admin.getUserById(user_id);
+// --- FUNCIONES CON RESPONSABILIDAD ÚNICA ---
 
-      return Response.json({
-        email: data?.user?.email,
-      });
+// Función exclusiva para extraer los datos del texto
+function extraerDatosFactura(text: string) {
+  const nroRegex = /Nro:\s*[A-Z0-9]+-(\d{8})/i
+  const clienteRegex = /Cliente:\s*([^\n\r]+)/i
+  
+  const nroMatch = text.match(nroRegex)
+  const clienteMatch = text.match(clienteRegex)
+
+  return {
+    nroFactura: nroMatch ? nroMatch[1] : null,
+    nombreCliente: clienteMatch ? clienteMatch[1].trim() : null
+  }
+}
+
+// Función exclusiva para subir a Storage
+async function subirArchivoStorage(uint8Array: Uint8Array, nombreArchivo: string) {
+  // Generamos un nombre único para evitar colisiones (ej: fac_12345678_171234567.pdf)
+  const pathStorage = `${Date.now()}_${nombreArchivo}`
+
+  const { data, error } = await supabaseAdmin.storage
+    .from('facturas_pdf')
+    .upload(pathStorage, uint8Array, {
+      contentType: 'application/pdf',
+      upsert: false // No sobrescribir si ya existe
+    })
+
+  if (error) throw new Error(`Error subiendo a Storage: ${error.message}`)
+  
+  return data.path // Retornamos la ruta del archivo en el bucket
+}
+
+// --- SERVIDOR PRINCIPAL ---
+serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+
+  try {
+    const formData = await req.formData()
+    const file = formData.get('file') as File
+    if (!file) throw new Error("No se ha enviado ningún archivo")
+
+    const arrayBuffer = await file.arrayBuffer()
+    const uint8Array = new Uint8Array(arrayBuffer)
+
+    // PASO 1: Extraer texto del PDF
+    const pdfData = await pdf(uint8Array)
+    const text = pdfData.text
+
+    // PASO 2: Extraer variables usando la función pura
+    const { nroFactura, nombreCliente } = extraerDatosFactura(text)
+
+    if (!nroFactura) {
+      throw new Error("No se pudo extraer el número de factura del PDF")
     }
-    */
 
-    const { name } = await req.json();
+    // PASO 3: Subir el archivo a Supabase Storage
+    // Usamos el número de factura en el nombre para fácil identificación
+    const nombreArchivo = `factura_${nroFactura}.pdf`
+    const storagePath = await subirArchivoStorage(uint8Array, nombreArchivo)
 
-    return Response.json({
-      message: `Hello ${name}!`,
-    });
-  }),
-};
+    // PASO 4: Devolver la respuesta al Frontend
+    return new Response(
+      JSON.stringify({ 
+        success: true, 
+        data: {
+          nro_factura: nroFactura,
+          cliente: nombreCliente,
+          storage_path: storagePath, // El frontend usará esto luego para guardarlo en la DB
+          original_filename: file.name 
+        }
+      }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+    )
 
-/* To invoke locally:
-
-  1. Run `supabase start` (see: https://supabase.com/docs/reference/cli/supabase-start)
-  2. Make an HTTP request:
-
-  curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/extract-invoice' \
-    --header 'apiKey: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' \
-    --data '{"name":"Functions"}'
-
-*/
+  } catch (error: any) {
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
+    )
+  }
+})
