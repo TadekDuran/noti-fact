@@ -1,6 +1,5 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import pdf from "npm:pdf-parse@1.1.1/lib/pdf-parse.js"
-import { createClient } from "npm:@supabase/supabase-js@2"
+import pdf from "pdf-parse";
+import { createClient } from "@supabase/supabase-js";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -47,7 +46,7 @@ async function subirArchivoStorage(uint8Array: Uint8Array, nombreArchivo: string
 }
 
 // --- SERVIDOR PRINCIPAL ---
-serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
