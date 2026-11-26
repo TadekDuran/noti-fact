@@ -1,9 +1,38 @@
 import pdf from "pdf-parse";
 import { createClient } from "@supabase/supabase-js";
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+// Esta función es server-to-server: su único cliente legítimo es el route
+// handler `/api/extract` de la app Next. No se exponen headers CORS a propósito,
+// para que un navegador no pueda invocarla directamente.
+const INTERNAL_FUNCTION_SECRET = Deno.env.get('INTERNAL_FUNCTION_SECRET') ?? ''
+
+function json(data: unknown, status: number) {
+  return new Response(JSON.stringify(data), {
+    headers: { 'Content-Type': 'application/json' },
+    status,
+  })
+}
+
+// Comparación en tiempo constante sobre digests SHA-256: no filtra ni el
+// contenido ni el largo del secreto a través del timing.
+async function esLlamadaInternaAutorizada(req: Request): Promise<boolean> {
+  // Falla cerrada: si el secreto no está configurado, no se atiende nada.
+  if (INTERNAL_FUNCTION_SECRET.length === 0) return false
+
+  const provisto = req.headers.get('x-internal-secret') ?? ''
+  if (provisto.length === 0) return false
+
+  const encoder = new TextEncoder()
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(provisto)),
+    crypto.subtle.digest('SHA-256', encoder.encode(INTERNAL_FUNCTION_SECRET)),
+  ])
+  const av = new Uint8Array(a)
+  const bv = new Uint8Array(b)
+
+  let diferencia = 0
+  for (let i = 0; i < av.length; i++) diferencia |= av[i] ^ bv[i]
+  return diferencia === 0
 }
 
 // Límite defensivo: los Edge Functions tienen memoria acotada y pdf-parse
@@ -112,7 +141,12 @@ async function procesarArchivo(file: File): Promise<ResultadoArchivo> {
 
 // --- SERVIDOR PRINCIPAL ---
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  // Primera línea de defensa: sin el secreto compartido, no se procesa nada.
+  // Esto corre antes de leer el body, así un anónimo ni siquiera puede
+  // consumir memoria del isolate subiendo PDFs.
+  if (!(await esLlamadaInternaAutorizada(req))) {
+    return json({ error: 'No autorizado' }, 401)
+  }
 
   try {
     const formData = await req.formData()
@@ -142,8 +176,8 @@ Deno.serve(async (req: Request) => {
     const status = exitosos.length > 0 ? 200 : 400
 
     // PASO 5: Devolver la respuesta al Frontend
-    return new Response(
-      JSON.stringify({
+    return json(
+      {
         success: fallidos === 0, // true solo si TODO el lote salió bien
         data,
         resumen: {
@@ -151,14 +185,11 @@ Deno.serve(async (req: Request) => {
           exitosos: exitosos.length,
           fallidos,
         },
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status }
+      },
+      status
     )
 
   } catch (error: any) {
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
-    )
+    return json({ error: error.message }, 400)
   }
 })
