@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Auto-Fact
 
-## Getting Started
+Notifica a los clientes de un estudio contable los comprobantes pendientes.
 
-First, run the development server:
+El flujo es deliberadamente simple:
+
+1. Se sube el Excel de comprobantes pendientes (export `Hoja2`).
+2. Se suben los PDFs de esos comprobantes.
+3. El sistema cruza ambos por `(código, número)`, arma un paquete por cliente y
+   lo cruza con los contactos de `public.clientes`.
+4. Devuelve qué se puede notificar, qué PDF falta y qué cliente no tiene contacto.
+
+Los comprobantes **no se persisten**: el Excel es una foto del momento. Solo se
+guardan los contactos de los clientes y los PDFs en Storage. Así el cliente no
+tiene que avisar cuándo una factura se salda: vuelve a exportar el Excel.
+
+## Stack
+
+- Next.js 16 (App Router, Turbopack)
+- Supabase (Postgres + Storage + edge function `extract-invoice`)
+- Auth.js v5 con Google, restringido por `ADMIN_EMAILS`
+
+## Comandos
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm test
+npm run lint
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Tests de la edge function:
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+```bash
+deno test supabase/functions/extract-invoice/
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Variables de entorno
 
-## Learn More
+Copiar `.env.example` a `.env.local` y completar:
 
-To learn more about Next.js, take a look at the following resources:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SECRET_KEY` — server-only, bypassa RLS. Nunca `NEXT_PUBLIC_*`.
+- `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
+- `ADMIN_EMAILS`
+- `INTERNAL_FUNCTION_SECRET` — el mismo valor configurado en la edge function.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## API
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `POST /api/extract` — sube PDFs y devuelve su identidad.
+- `POST /api/clientes/import` — importa el Excel de contactos a `public.clientes`.
+- `POST /api/comprobantes/lote` — cruza el Excel de comprobantes con los PDFs y
+  los contactos persistidos.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Todas las rutas exigen sesión de admin. El envío de notificaciones todavía no
+está implementado.
