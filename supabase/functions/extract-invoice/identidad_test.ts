@@ -7,8 +7,6 @@ import {
   numeroDeNombre,
 } from "./identidad.ts"
 
-// Mismos casos que src/lib/comprobantes/pdf-texto.test.mjs. Si una de las dos
-// copias cambia sin la otra, uno de los dos tests falla.
 // Datos ficticios con la forma del texto real: las muestras del cliente no se
 // commitean.
 

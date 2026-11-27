@@ -2,10 +2,8 @@
  * Extracción de la identidad de un comprobante desde el texto del PDF.
  *
  * Módulo aparte de `index.ts` para poder testearlo con `deno test` sin
- * levantar el servidor. Es la misma lógica que `src/lib/comprobantes/pdf-texto.mjs`
- * del lado de Next: la función se despliega con su propio bundle y no puede
- * importar desde `src/`, así que hay dos copias. Ambas están cubiertas por
- * tests con los mismos casos; si una cambia sin la otra, el test avisa.
+ * levantar el servidor. La función se despliega con su propio bundle y no
+ * puede importar desde `src/`, así que esta es la única implementación.
  */
 
 /** Códigos observados en el export real del cliente. Lista cerrada a propósito. */

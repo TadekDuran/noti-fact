@@ -68,8 +68,8 @@ const supabaseAdmin = createClient(
 /**
  * Sube a un path determinista `{codigo}/{numero}.pdf` con `upsert`.
  *
- * La identidad vive en el path: la reconciliación la deriva de ahí y no hay
- * columna que pueda desincronizarse. Volver a subir el mismo comprobante
+ * La identidad vive en el path: la respuesta ya trae `codigo` y `numero`, y no
+ * hay columna que pueda desincronizarse. Volver a subir el mismo comprobante
  * sobrescribe en vez de duplicar.
  */
 async function subirIdentificado(

@@ -1,9 +1,8 @@
 /**
  * Reglas de negocio de un comprobante.
  *
- * Viven aparte de la planilla y de la reconciliación porque las dos las usan:
- * el import las aplica al normalizar filas y la reconciliación las expone para
- * que el paso de notificación no tenga que reimplementarlas.
+ * Viven aparte de la planilla y del lote porque las dos las usan: el parser las
+ * aplica al normalizar filas y el lote las usa para armar los paquetes.
  */
 
 /**
