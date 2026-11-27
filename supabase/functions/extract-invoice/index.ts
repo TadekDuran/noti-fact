@@ -1,10 +1,25 @@
 import pdf from "pdf-parse";
 import { createClient } from "@supabase/supabase-js";
 
+import {
+  extraerCliente,
+  extraerIdentidad,
+  extraerPuntoVenta,
+  numeroDeNombre,
+  type Identidad,
+} from "./identidad.ts";
+
 // Esta función es server-to-server: su único cliente legítimo es el route
 // handler `/api/extract` de la app Next. No se exponen headers CORS a propósito,
 // para que un navegador no pueda invocarla directamente.
 const INTERNAL_FUNCTION_SECRET = Deno.env.get('INTERNAL_FUNCTION_SECRET') ?? ''
+
+const BUCKET = 'facturas_pdf'
+
+// Todo lo que no se puede identificar se guarda acá en vez de perderse. Un
+// documento que no sabemos a quién pertenece sigue siendo un documento: se
+// aparta y se reporta, nunca se descarta.
+const CARPETA_CUARENTENA = 'sin_identificar'
 
 function json(data: unknown, status: number) {
   return new Response(JSON.stringify(data), {
@@ -45,46 +60,64 @@ const supabaseAdmin = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '' // Esta variable ya viene configurada por defecto en Supabase
 )
 
-// --- FUNCIONES CON RESPONSABILIDAD ÚNICA ---
+// --- IDENTIDAD DEL COMPROBANTE ---------------------------------------------
+// La extracción vive en `identidad.ts` para poder testearla con `deno test`.
 
-// Función exclusiva para extraer los datos del texto
-function extraerDatosFactura(text: string) {
-  const nroRegex = /Nro:\s*[A-Z0-9]+-(\d{8})/i
-  const clienteRegex = /Cliente:\s*([^\n\r]+)/i
+// --- STORAGE ----------------------------------------------------------------
 
-  const nroMatch = text.match(nroRegex)
-  const clienteMatch = text.match(clienteRegex)
-
-  return {
-    nroFactura: nroMatch ? nroMatch[1] : null,
-    nombreCliente: clienteMatch ? clienteMatch[1].trim() : null
-  }
-}
-
-// Función exclusiva para subir a Storage
-async function subirArchivoStorage(uint8Array: Uint8Array, nombreArchivo: string) {
-  // Nombre único para evitar colisiones incluso si dos archivos del mismo lote
-  // tienen el mismo número de factura y se procesan en el mismo milisegundo.
-  const pathStorage = `${Date.now()}_${crypto.randomUUID().slice(0, 8)}_${nombreArchivo}`
+/**
+ * Sube a un path determinista `{codigo}/{numero}.pdf` con `upsert`.
+ *
+ * La identidad vive en el path: la reconciliación la deriva de ahí y no hay
+ * columna que pueda desincronizarse. Volver a subir el mismo comprobante
+ * sobrescribe en vez de duplicar.
+ */
+async function subirIdentificado(
+  uint8Array: Uint8Array,
+  identidad: Identidad
+): Promise<string> {
+  const path = `${identidad.codigo}/${identidad.numero}.pdf`
 
   const { data, error } = await supabaseAdmin.storage
-    .from('facturas_pdf')
-    .upload(pathStorage, uint8Array, {
+    .from(BUCKET)
+    .upload(path, uint8Array, {
       contentType: 'application/pdf',
-      upsert: false // No sobrescribir si ya existe
+      upsert: true,
     })
 
   if (error) throw new Error(`Error subiendo a Storage: ${error.message}`)
-
-  return data.path // Retornamos la ruta del archivo en el bucket
+  return data.path
 }
 
-// Resultado individual de un archivo del lote
+async function subirACuarentena(uint8Array: Uint8Array, nombre: string): Promise<string> {
+  const seguro = nombre.replace(/[^A-Za-z0-9._-]/g, '_').slice(-120) || 'documento.pdf'
+  const path = `${CARPETA_CUARENTENA}/${Date.now()}_${crypto.randomUUID().slice(0, 8)}_${seguro}`
+
+  const { data, error } = await supabaseAdmin.storage
+    .from(BUCKET)
+    .upload(path, uint8Array, {
+      contentType: 'application/pdf',
+      upsert: false,
+    })
+
+  if (error) throw new Error(`Error subiendo a cuarentena: ${error.message}`)
+  return data.path
+}
+
+// --- PROCESAMIENTO ----------------------------------------------------------
+
 type ResultadoArchivo = {
   original_filename: string
+  codigo: string | null
+  numero: number | null
+  identidad: string | null
+  punto_venta: number | null
+  // Compatibilidad con la respuesta anterior: ahora normalizado, sin ceros.
   nro_factura: string | null
   cliente: string | null
   storage_path: string | null
+  identificado: boolean
+  motivo: string | null
   error: string | null
 }
 
@@ -93,9 +126,15 @@ type ResultadoArchivo = {
 async function procesarArchivo(file: File): Promise<ResultadoArchivo> {
   const base: ResultadoArchivo = {
     original_filename: file.name,
+    codigo: null,
+    numero: null,
+    identidad: null,
+    punto_venta: null,
     nro_factura: null,
     cliente: null,
     storage_path: null,
+    identificado: false,
+    motivo: null,
     error: null,
   }
 
@@ -108,30 +147,58 @@ async function procesarArchivo(file: File): Promise<ResultadoArchivo> {
     const arrayBuffer = await file.arrayBuffer()
     const uint8Array = new Uint8Array(arrayBuffer)
 
-    // PASO 1: Extraer texto del PDF
+    // PASO 1: texto del PDF
     const pdfData = await pdf(uint8Array)
-    const text = pdfData.text
+    const texto = pdfData.text
 
-    // PASO 2: Extraer variables usando la función pura
-    const { nroFactura, nombreCliente } = extraerDatosFactura(text)
+    // PASO 2: identidad desde el contenido
+    const identidad = extraerIdentidad(texto)
+    const cliente = extraerCliente(texto)
+    const puntoVenta = extraerPuntoVenta(texto)
+    const numeroNombre = numeroDeNombre(file.name)
 
-    if (!nroFactura) {
+    // PASO 3: verificación cruzada contra el nombre del archivo.
+    // Si el contenido dice 14068 y el nombre dice 97213, hay un error humano
+    // en algún lado. No se elige uno: se aparta para revisión.
+    if (identidad && numeroNombre && identidad.numero !== numeroNombre) {
+      const storagePath = await subirACuarentena(uint8Array, file.name)
       return {
         ...base,
-        cliente: nombreCliente,
-        error: 'No se pudo extraer el número de factura del PDF',
+        codigo: identidad.codigo,
+        numero: identidad.numero,
+        identidad: `${identidad.codigo} ${identidad.numero}`,
+        punto_venta: puntoVenta,
+        nro_factura: String(identidad.numero),
+        cliente,
+        storage_path: storagePath,
+        motivo: `conflicto_identidad: el PDF dice ${identidad.codigo} ${identidad.numero} y el nombre del archivo dice ${numeroNombre}`,
       }
     }
 
-    // PASO 3: Subir el archivo a Supabase Storage
-    const nombreArchivo = `factura_${nroFactura}.pdf`
-    const storagePath = await subirArchivoStorage(uint8Array, nombreArchivo)
+    if (!identidad) {
+      const storagePath = await subirACuarentena(uint8Array, file.name)
+      return {
+        ...base,
+        cliente,
+        storage_path: storagePath,
+        motivo: 'sin_identidad: no se encontró CODIGO / NRO en el PDF',
+      }
+    }
+
+    // PASO 4: path determinista
+    const storagePath = await subirIdentificado(uint8Array, identidad)
 
     return {
       original_filename: file.name,
-      nro_factura: nroFactura,
-      cliente: nombreCliente,
+      codigo: identidad.codigo,
+      numero: identidad.numero,
+      identidad: `${identidad.codigo} ${identidad.numero}`,
+      punto_venta: puntoVenta,
+      nro_factura: String(identidad.numero),
+      cliente,
       storage_path: storagePath,
+      identificado: true,
+      motivo: null,
       error: null,
     }
   } catch (error: any) {
@@ -162,7 +229,7 @@ Deno.serve(async (req: Request) => {
       throw new Error(`Se enviaron ${archivos.length} archivos. El máximo permitido es ${MAX_ARCHIVOS}`)
     }
 
-    // PASO 4: Procesamos secuencialmente. pdf-parse es intensivo en memoria;
+    // Procesamos secuencialmente. pdf-parse es intensivo en memoria;
     // paralelizar muchos PDFs en un Edge Function provoca OOM.
     const data: ResultadoArchivo[] = []
     for (const archivo of archivos) {
@@ -170,20 +237,24 @@ Deno.serve(async (req: Request) => {
     }
 
     const exitosos = data.filter((r) => r.error === null)
+    const identificados = exitosos.filter((r) => r.identificado)
     const fallidos = data.length - exitosos.length
+    const sinIdentificar = exitosos.length - identificados.length
 
     // 200 si al menos un archivo se procesó; 400 solo si fallaron todos.
     const status = exitosos.length > 0 ? 200 : 400
 
-    // PASO 5: Devolver la respuesta al Frontend
     return json(
       {
-        success: fallidos === 0, // true solo si TODO el lote salió bien
+        // `success` solo si TODO el lote se identificó y subió sin errores.
+        success: fallidos === 0 && sinIdentificar === 0,
         data,
         resumen: {
           total: data.length,
           exitosos: exitosos.length,
           fallidos,
+          identificados: identificados.length,
+          sinIdentificar,
         },
       },
       status
