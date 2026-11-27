@@ -1,0 +1,228 @@
+/**
+ * Armado del lote a notificar.
+ *
+ * Es la única pieza que sabe cómo se junta todo:
+ *
+ *   Excel normalizado (una fila por comprobante)
+ *   + archivos ya subidos (con su identidad de PDF)
+ *   → paquetes por cliente con sus comprobantes y adjuntos.
+ *
+ * Función pura: no lee la base ni Storage, se testea con datos reales y no
+ * tiene efectos. No persiste nada: el lote se recalcula en cada corrida.
+ *
+ * Reglas que no se negocian acá:
+ *
+ *   1. Una identidad repetida en la planilla se aparta entera. Elegir una fila
+ *      "buena" al azar es notificar un saldo que quizá no es el real.
+ *   2. Un comprobante con dos PDFs queda sin adjunto y se reporta. Adivinar
+ *      cuál corresponde es adjuntar el documento equivocado.
+ *   3. Un PDF que no cruza con ningún comprobante se reporta. Nunca se descarta:
+ *      puede ser un comprobante que el export no trajo.
+ */
+
+import { normalizarNumero } from "./identity.mjs";
+
+function clave(codigo, numero) {
+  return `${codigo}/${numero}`;
+}
+
+/** Normaliza la identidad de un archivo de la edge function. Null si no sirve. */
+function identidadArchivo(archivo) {
+  if (!archivo || archivo.identificado === false) return null;
+
+  const numero = normalizarNumero(archivo.numero);
+  const codigo = typeof archivo.codigo === "string" ? archivo.codigo.trim().toUpperCase() : "";
+  if (!numero || !codigo) return null;
+
+  return { codigo, numero };
+}
+
+/**
+ * @param {object} entrada
+ * @param {Array<object>} entrada.validas filas normalizadas (ver planilla.mjs)
+ * @param {Array<object>} entrada.rechazadas filas malformadas de la planilla
+ * @param {Array<object>} entrada.archivos respuesta de `extract-invoice`
+ */
+export function armarLote({ validas = [], rechazadas = [], archivos = [] } = {}) {
+  // --- 1. Identidades repetidas dentro de la planilla ------------------------
+
+  const ocurrencias = new Map();
+  for (const comprobante of validas) {
+    const k = clave(comprobante.codigo, comprobante.numero);
+    ocurrencias.set(k, (ocurrencias.get(k) ?? 0) + 1);
+  }
+
+  const duplicadas = [];
+  for (const [k, cantidad] of ocurrencias) {
+    if (cantidad < 2) continue;
+    const [codigo, numero] = k.split("/");
+    duplicadas.push({ codigo, numero: Number(numero), cantidad });
+  }
+
+  const unicas = validas.filter(
+    (comprobante) => (ocurrencias.get(clave(comprobante.codigo, comprobante.numero)) ?? 0) < 2,
+  );
+
+  // --- 2. Archivos por identidad ---------------------------------------------
+
+  const archivosPorClave = new Map();
+  const archivosSinIdentificar = [];
+
+  for (const archivo of archivos) {
+    const identidad = identidadArchivo(archivo);
+
+    if (!identidad) {
+      archivosSinIdentificar.push({
+        archivo: archivo?.archivo ?? null,
+        storage_path: archivo?.storage_path ?? null,
+        motivo: archivo?.motivo ?? "sin_identidad",
+      });
+      continue;
+    }
+
+    const k = clave(identidad.codigo, identidad.numero);
+    if (!archivosPorClave.has(k)) archivosPorClave.set(k, []);
+    archivosPorClave.get(k).push(archivo);
+  }
+
+  const pdfPorClave = new Map();
+  const archivosDuplicados = [];
+
+  for (const [k, lista] of archivosPorClave) {
+    if (lista.length === 1) {
+      pdfPorClave.set(k, lista[0].storage_path ?? null);
+      continue;
+    }
+
+    const [codigo, numero] = k.split("/");
+    archivosDuplicados.push({
+      codigo,
+      numero: Number(numero),
+      archivos: lista.map((archivo) => archivo.storage_path ?? archivo.archivo ?? null),
+    });
+    // Ambiguo a propósito: no hay adjunto para esta identidad.
+    pdfPorClave.set(k, null);
+  }
+
+  // --- 3. Notificables y no notificables -------------------------------------
+
+  const notificables = [];
+  const noNotificables = [];
+
+  for (const comprobante of unicas) {
+    if (comprobante.notificable) {
+      notificables.push(comprobante);
+      continue;
+    }
+
+    noNotificables.push({
+      codigo: comprobante.codigo,
+      numero: comprobante.numero,
+      razon_social: comprobante.razon_social,
+      motivo: comprobante.motivo_no_notificable ?? "no_notificable",
+    });
+  }
+
+  // --- 4. Paquetes por cliente ----------------------------------------------
+
+  const porCliente = new Map();
+  const sinPdf = [];
+
+  for (const comprobante of notificables) {
+    const k = clave(comprobante.codigo, comprobante.numero);
+    const pdf = pdfPorClave.get(k) ?? null;
+
+    if (!pdf) {
+      sinPdf.push({
+        codigo: comprobante.codigo,
+        numero: comprobante.numero,
+        cliente_codigo: comprobante.cliente_codigo,
+        razon_social: comprobante.razon_social,
+        motivo: archivosPorClave.has(k) ? "archivo_ambiguo" : "sin_archivo",
+      });
+    }
+
+    let paquete = porCliente.get(comprobante.cliente_codigo);
+    if (!paquete) {
+      paquete = {
+        cliente_codigo: comprobante.cliente_codigo,
+        razon_social: comprobante.razon_social,
+        cuit: comprobante.cuit,
+        comprobantes: [],
+        saldo: 0,
+      };
+      porCliente.set(comprobante.cliente_codigo, paquete);
+    }
+
+    paquete.comprobantes.push({
+      codigo: comprobante.codigo,
+      numero: comprobante.numero,
+      letra: comprobante.letra,
+      es_nota_credito: comprobante.es_nota_credito,
+      fecha: comprobante.fecha,
+      fecha_vencimiento: comprobante.fecha_vencimiento,
+      total: comprobante.total,
+      saldo: comprobante.saldo,
+      pdf,
+    });
+
+    // Céntimos: sin esto, sumar saldos deja residuos de coma flotante.
+    paquete.saldo = Math.round((paquete.saldo + comprobante.saldo) * 100) / 100;
+  }
+
+  const paquetes = [...porCliente.values()]
+    .map((paquete) => ({
+      ...paquete,
+      completo: paquete.comprobantes.every((comprobante) => comprobante.pdf !== null),
+    }))
+    .sort((a, b) => String(a.cliente_codigo).localeCompare(String(b.cliente_codigo), "es"));
+
+  // --- 5. Archivos que no cruzan con la planilla ----------------------------
+
+  const identidadesPlanilla = new Set(
+    unicas.map((comprobante) => clave(comprobante.codigo, comprobante.numero)),
+  );
+
+  const archivosSinComprobante = [];
+
+  for (const archivo of archivos) {
+    const identidad = identidadArchivo(archivo);
+    if (!identidad) continue;
+    if (identidadesPlanilla.has(clave(identidad.codigo, identidad.numero))) continue;
+
+    archivosSinComprobante.push({
+      archivo: archivo?.archivo ?? null,
+      storage_path: archivo?.storage_path ?? null,
+      codigo: identidad.codigo,
+      numero: identidad.numero,
+    });
+  }
+
+  // --- 6. Resumen -----------------------------------------------------------
+
+  return {
+    resumen: {
+      comprobantes: unicas.length,
+      clientes: paquetes.length,
+      notificables: notificables.length,
+      noNotificables: noNotificables.length,
+      conPdf: notificables.length - sinPdf.length,
+      sinPdf: sinPdf.length,
+      archivos: archivos.length,
+      archivosSinComprobante: archivosSinComprobante.length,
+      archivosSinIdentificar: archivosSinIdentificar.length,
+      archivosDuplicados: archivosDuplicados.length,
+      duplicadas: duplicadas.length,
+      rechazadas: rechazadas.length,
+      paquetesCompletos: paquetes.filter((paquete) => paquete.completo).length,
+    },
+    paquetes,
+    sinPdf,
+    archivosSinComprobante,
+    archivosSinIdentificar,
+    archivosDuplicados,
+    noNotificables,
+    duplicadas,
+    rechazadas,
+  };
+}

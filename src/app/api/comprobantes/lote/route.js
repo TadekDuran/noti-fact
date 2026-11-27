@@ -1,0 +1,86 @@
+import { getAdminSession } from "@/lib/require-admin";
+import {
+  HOJA_POR_DEFECTO,
+  leerPlanilla,
+  normalizarFilas,
+} from "@/lib/comprobantes/planilla.mjs";
+import { armarLote } from "@/lib/comprobantes/lote.mjs";
+
+/**
+ * POST /api/comprobantes/lote
+ *
+ * Junta el export de comprobantes pendientes con los PDFs ya subidos y devuelve
+ * un paquete por cliente: qué comprobantes le corresponden, cuánto debe y qué
+ * adjunto va con cada uno.
+ *
+ * Entrada (multipart):
+ *   file      → el Excel del cliente (hoja "Hoja2" por defecto)
+ *   archivos  → JSON con la respuesta de /api/extract (opcional)
+ *   hoja      → nombre de hoja, si no es la de siempre
+ *
+ * No escribe nada: el lote se recalcula en cada corrida. Lo que falta para
+ * notificar (el contacto del cliente) se suma cuando exista el segundo Excel.
+ */
+
+function json(data, status = 200) {
+  return Response.json(data, { status });
+}
+
+export async function POST(request) {
+  const session = await getAdminSession();
+  if (!session) return json({ error: "No autorizado" }, 401);
+
+  let formData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return json({ error: "El cuerpo no es un formulario multipart válido" }, 400);
+  }
+
+  const archivo = formData.get("file");
+  if (!(archivo instanceof File)) {
+    return json({ error: "Falta el archivo en el campo 'file'" }, 400);
+  }
+
+  const hoja = String(formData.get("hoja") ?? HOJA_POR_DEFECTO).trim() || HOJA_POR_DEFECTO;
+
+  const crudo = formData.get("archivos");
+  let archivos = [];
+
+  if (crudo !== null) {
+    try {
+      archivos = JSON.parse(String(crudo));
+    } catch {
+      return json({ error: "El campo 'archivos' no es JSON válido" }, 400);
+    }
+    if (!Array.isArray(archivos)) {
+      return json({ error: "El campo 'archivos' debe ser una lista" }, 400);
+    }
+  }
+
+  try {
+    const buffer = Buffer.from(await archivo.arrayBuffer());
+    const { hoja: hojaLeida, filas, columnasFaltantes } = await leerPlanilla(buffer, { hoja });
+
+    if (columnasFaltantes.length > 0) {
+      return json(
+        {
+          error: `A la hoja "${hojaLeida}" le faltan columnas obligatorias`,
+          columnasFaltantes,
+        },
+        422,
+      );
+    }
+
+    const { validas, rechazadas } = normalizarFilas(filas);
+
+    return json({
+      archivo: archivo.name || "comprobantes.xlsx",
+      hoja: hojaLeida,
+      filas: filas.length,
+      ...armarLote({ validas, rechazadas, archivos }),
+    });
+  } catch (error) {
+    return json({ error: error?.message ?? "Error inesperado procesando el archivo" }, 500);
+  }
+}

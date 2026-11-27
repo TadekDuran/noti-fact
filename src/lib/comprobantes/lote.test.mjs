@@ -1,0 +1,189 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { armarLote } from "./lote.mjs";
+
+function comprobante(overrides = {}) {
+  return {
+    codigo: "FEA",
+    numero: 97213,
+    cliente_codigo: "10001",
+    cuit: "30712345678",
+    razon_social: "AUSTRAL TECH S.A.",
+    fecha: "2026-11-20",
+    fecha_vencimiento: "2026-12-20",
+    fecha_pago: null,
+    fecha_anulacion: null,
+    estado: "PEN",
+    condicion_venta: "30 dias",
+    letra: "A",
+    moneda: "PES",
+    total: 31169.98,
+    saldo: 31169.98,
+    es_nota_credito: false,
+    notificable: true,
+    motivo_no_notificable: null,
+    ...overrides,
+  };
+}
+
+function archivo(overrides = {}) {
+  return {
+    archivo: "comprobante.pdf",
+    codigo: "FEA",
+    numero: 97213,
+    storage_path: "FEA/97213.pdf",
+    identificado: true,
+    motivo: null,
+    ...overrides,
+  };
+}
+
+test("agrupa los comprobantes de un mismo cliente en un paquete", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ codigo: "FEA", numero: 1, saldo: 100 }),
+      comprobante({ codigo: "CEA", numero: 2, saldo: -30, es_nota_credito: true }),
+    ],
+    archivos: [
+      archivo({ codigo: "FEA", numero: 1, storage_path: "FEA/1.pdf" }),
+      archivo({ codigo: "CEA", numero: 2, storage_path: "CEA/2.pdf" }),
+    ],
+  });
+
+  assert.equal(lote.paquetes.length, 1);
+  assert.equal(lote.paquetes[0].cliente_codigo, "10001");
+  assert.equal(lote.paquetes[0].comprobantes.length, 2);
+  assert.equal(lote.paquetes[0].saldo, 70);
+  assert.equal(lote.paquetes[0].completo, true);
+});
+
+test("separa clientes distintos en paquetes distintos", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ cliente_codigo: "10001", numero: 1 }),
+      comprobante({ cliente_codigo: "10002", numero: 2, razon_social: "OTRO CLIENTE" }),
+    ],
+  });
+
+  assert.equal(lote.paquetes.length, 2);
+  assert.deepEqual(
+    lote.paquetes.map((p) => p.cliente_codigo),
+    ["10001", "10002"],
+  );
+});
+
+test("adjunta el PDF por identidad de codigo y numero", () => {
+  const lote = armarLote({
+    validas: [comprobante({ codigo: "CEA", numero: 14068 })],
+    archivos: [archivo({ codigo: "CEA", numero: 14068, storage_path: "CEA/14068.pdf" })],
+  });
+
+  assert.equal(lote.paquetes[0].comprobantes[0].pdf, "CEA/14068.pdf");
+  assert.equal(lote.paquetes[0].completo, true);
+});
+
+test("compara el numero como entero, no como texto", () => {
+  const lote = armarLote({
+    validas: [comprobante({ codigo: "FEA", numero: 42 })],
+    archivos: [archivo({ codigo: "FEA", numero: "00042", storage_path: "FEA/42.pdf" })],
+  });
+
+  assert.equal(lote.paquetes[0].comprobantes[0].pdf, "FEA/42.pdf");
+  assert.equal(lote.resumen.sinPdf, 0);
+});
+
+test("un comprobante sin PDF se reporta y el paquete queda incompleto", () => {
+  const lote = armarLote({ validas: [comprobante()], archivos: [] });
+
+  assert.equal(lote.paquetes[0].comprobantes[0].pdf, null);
+  assert.equal(lote.paquetes[0].completo, false);
+  assert.equal(lote.resumen.sinPdf, 1);
+  assert.deepEqual(lote.sinPdf, [
+    {
+      codigo: "FEA",
+      numero: 97213,
+      cliente_codigo: "10001",
+      razon_social: "AUSTRAL TECH S.A.",
+      motivo: "sin_archivo",
+    },
+  ]);
+});
+
+test("un PDF que no corresponde a ningun comprobante se reporta, no se descarta", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    archivos: [archivo({ codigo: "FEA", numero: 99999, storage_path: "FEA/99999.pdf" })],
+  });
+
+  assert.equal(lote.resumen.archivosSinComprobante, 1);
+  assert.equal(lote.archivosSinComprobante[0].storage_path, "FEA/99999.pdf");
+});
+
+test("dos PDFs para la misma identidad no se resuelven al azar", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    archivos: [
+      archivo({ archivo: "a.pdf", storage_path: "FEA/97213.pdf" }),
+      archivo({ archivo: "b.pdf", storage_path: "tmp/FEA/97213.pdf" }),
+    ],
+  });
+
+  assert.equal(lote.paquetes[0].comprobantes[0].pdf, null);
+  assert.equal(lote.resumen.archivosDuplicados, 1);
+  assert.equal(lote.sinPdf[0].motivo, "archivo_ambiguo");
+});
+
+test("un archivo sin identidad se reporta aparte", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    archivos: [
+      archivo({
+        codigo: null,
+        numero: null,
+        storage_path: "sin_identificar/comprobante.pdf",
+        identificado: false,
+        motivo: "sin_identidad",
+      }),
+    ],
+  });
+
+  assert.equal(lote.resumen.archivosSinIdentificar, 1);
+  assert.equal(lote.archivosSinIdentificar[0].motivo, "sin_identidad");
+});
+
+test("un comprobante no notificable no entra en el paquete", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante(),
+      comprobante({
+        numero: 2,
+        saldo: 0,
+        notificable: false,
+        motivo_no_notificable: "saldo_cero",
+      }),
+    ],
+  });
+
+  assert.equal(lote.paquetes[0].comprobantes.length, 1);
+  assert.equal(lote.resumen.noNotificables, 1);
+  assert.equal(lote.noNotificables[0].motivo, "saldo_cero");
+});
+
+test("una identidad repetida en la planilla se excluye y se reporta", () => {
+  const lote = armarLote({
+    validas: [comprobante(), comprobante({ saldo: 999 })],
+  });
+
+  assert.equal(lote.paquetes.length, 0);
+  assert.equal(lote.resumen.duplicadas, 1);
+  assert.deepEqual(lote.duplicadas, [{ codigo: "FEA", numero: 97213, cantidad: 2 }]);
+});
+
+test("las filas rechazadas se reportan y no entran en el lote", () => {
+  const rechazadas = [{ fila: 7, motivo: "numero_invalido", codigo: "FEA", numero: "" }];
+  const lote = armarLote({ validas: [comprobante()], rechazadas });
+
+  assert.equal(lote.resumen.rechazadas, 1);
+  assert.equal(lote.paquetes[0].comprobantes.length, 1);
+});
