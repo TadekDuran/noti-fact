@@ -8,6 +8,7 @@
 
 import ExcelJS from "exceljs";
 
+import { normalizarEncabezado, texto, valorDeCelda } from "../excel.mjs";
 import { codigoConocido, esNotaCredito, normalizarNumero } from "./identity.mjs";
 import { evaluarNotificabilidad } from "./reglas.mjs";
 
@@ -53,42 +54,6 @@ const CAMPOS_REQUERIDOS = [
 
 function redondear(numero) {
   return Math.round(numero * 100) / 100;
-}
-
-function texto(valor) {
-  if (valor === null || valor === undefined) return "";
-  return String(valor).trim();
-}
-
-/** Convierte un valor de celda de ExcelJS a un valor plano. */
-function valorDeCelda(celda) {
-  const valor = celda?.value;
-
-  if (valor === null || valor === undefined) return null;
-  if (valor instanceof Date) return valor;
-
-  if (typeof valor === "object") {
-    if (Array.isArray(valor.richText)) {
-      return valor.richText.map((parte) => parte.text ?? "").join("");
-    }
-    if ("result" in valor) {
-      const resultado = valor.result;
-      return resultado && typeof resultado === "object" ? null : resultado;
-    }
-    if ("text" in valor) return valor.text ?? null;
-    return null;
-  }
-
-  return valor;
-}
-
-function normalizarEncabezado(valor) {
-  return texto(valor)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 }
 
 // --- Conversores ------------------------------------------------------------
