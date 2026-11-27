@@ -26,6 +26,29 @@ function clave(codigo, numero) {
   return `${codigo}/${numero}`;
 }
 
+function entradasContactos(contactos) {
+  if (!contactos) return [];
+  if (contactos instanceof Map) return [...contactos.entries()];
+  return Object.entries(contactos);
+}
+
+function contactoDe(contactos, codigo) {
+  if (!contactos) return null;
+  if (contactos instanceof Map) return contactos.get(String(codigo)) ?? null;
+  return contactos[String(codigo)] ?? null;
+}
+
+/** Solo los campos que el lote expone; nunca el objeto crudo de la base. */
+function normalizarContacto(contacto) {
+  if (!contacto) return null;
+  return {
+    nombre: contacto.nombre ?? null,
+    telefono: contacto.telefono ?? null,
+    email: contacto.email ?? null,
+    email_2: contacto.email_2 ?? null,
+  };
+}
+
 /** Normaliza la identidad de un archivo de la edge function. Null si no sirve. */
 function identidadArchivo(archivo) {
   if (!archivo || archivo.identificado === false) return null;
@@ -43,7 +66,12 @@ function identidadArchivo(archivo) {
  * @param {Array<object>} entrada.rechazadas filas malformadas de la planilla
  * @param {Array<object>} entrada.archivos respuesta de `extract-invoice`
  */
-export function armarLote({ validas = [], rechazadas = [], archivos = [] } = {}) {
+export function armarLote({
+  validas = [],
+  rechazadas = [],
+  archivos = [],
+  contactos = null,
+} = {}) {
   // --- 1. Identidades repetidas dentro de la planilla ------------------------
 
   const ocurrencias = new Map();
@@ -171,13 +199,45 @@ export function armarLote({ validas = [], rechazadas = [], archivos = [] } = {})
   }
 
   const paquetes = [...porCliente.values()]
-    .map((paquete) => ({
-      ...paquete,
-      completo: paquete.comprobantes.every((comprobante) => comprobante.pdf !== null),
-    }))
+    .map((paquete) => {
+      const contacto = normalizarContacto(
+        contactoDe(contactos, paquete.cliente_codigo),
+      );
+
+      return {
+        ...paquete,
+        completo: paquete.comprobantes.every((comprobante) => comprobante.pdf !== null),
+        contacto,
+        tieneContacto: Boolean(
+          contacto?.telefono || contacto?.email || contacto?.email_2,
+        ),
+      };
+    })
     .sort((a, b) => String(a.cliente_codigo).localeCompare(String(b.cliente_codigo), "es"));
 
-  // --- 5. Archivos que no cruzan con la planilla ----------------------------
+  // --- 5. Contactos ---------------------------------------------------------
+
+  const sinContacto = paquetes
+    .filter((paquete) => !paquete.tieneContacto)
+    .map((paquete) => ({
+      cliente_codigo: paquete.cliente_codigo,
+      razon_social: paquete.razon_social,
+      comprobantes: paquete.comprobantes.length,
+    }));
+
+  const codigosEnPlanilla = new Set(
+    validas.map((comprobante) => String(comprobante.cliente_codigo)),
+  );
+
+  const contactosSinComprobante = entradasContactos(contactos)
+    .filter(([codigo]) => !codigosEnPlanilla.has(String(codigo)))
+    .map(([codigo, contacto]) => ({
+      nro_cliente: Number(codigo),
+      nombre: contacto?.nombre ?? null,
+    }))
+    .sort((a, b) => a.nro_cliente - b.nro_cliente);
+
+  // --- 6. Archivos que no cruzan con la planilla ----------------------------
 
   const identidadesPlanilla = new Set(
     unicas.map((comprobante) => clave(comprobante.codigo, comprobante.numero)),
@@ -198,7 +258,7 @@ export function armarLote({ validas = [], rechazadas = [], archivos = [] } = {})
     });
   }
 
-  // --- 6. Resumen -----------------------------------------------------------
+  // --- 7. Resumen -----------------------------------------------------------
 
   return {
     resumen: {
@@ -215,8 +275,13 @@ export function armarLote({ validas = [], rechazadas = [], archivos = [] } = {})
       duplicadas: duplicadas.length,
       rechazadas: rechazadas.length,
       paquetesCompletos: paquetes.filter((paquete) => paquete.completo).length,
+      paquetesConContacto: paquetes.filter((paquete) => paquete.tieneContacto).length,
+      sinContacto: sinContacto.length,
+      contactosSinComprobante: contactosSinComprobante.length,
     },
     paquetes,
+    sinContacto,
+    contactosSinComprobante,
     sinPdf,
     archivosSinComprobante,
     archivosSinIdentificar,

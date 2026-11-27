@@ -1,4 +1,5 @@
 import { getAdminSession } from "@/lib/require-admin";
+import { listarContactos } from "@/lib/clientes/repositorio.mjs";
 import {
   HOJA_POR_DEFECTO,
   leerPlanilla,
@@ -18,8 +19,8 @@ import { armarLote } from "@/lib/comprobantes/lote.mjs";
  *   archivos  → JSON con la respuesta de /api/extract (opcional)
  *   hoja      → nombre de hoja, si no es la de siempre
  *
- * No escribe nada: el lote se recalcula en cada corrida. Lo que falta para
- * notificar (el contacto del cliente) se suma cuando exista el segundo Excel.
+ * No persiste comprobantes: el lote se recalcula en cada corrida desde el Excel.
+ * Los contactos se leen de `public.clientes`, que sí es persistente.
  */
 
 function json(data, status = 200) {
@@ -73,12 +74,13 @@ export async function POST(request) {
     }
 
     const { validas, rechazadas } = normalizarFilas(filas);
+    const contactos = await listarContactos();
 
     return json({
       archivo: archivo.name || "comprobantes.xlsx",
       hoja: hojaLeida,
       filas: filas.length,
-      ...armarLote({ validas, rechazadas, archivos }),
+      ...armarLote({ validas, rechazadas, archivos, contactos }),
     });
   } catch (error) {
     return json({ error: error?.message ?? "Error inesperado procesando el archivo" }, 500);

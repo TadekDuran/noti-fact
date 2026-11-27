@@ -187,3 +187,87 @@ test("las filas rechazadas se reportan y no entran en el lote", () => {
   assert.equal(lote.resumen.rechazadas, 1);
   assert.equal(lote.paquetes[0].comprobantes.length, 1);
 });
+
+function contacto(overrides = {}) {
+  return {
+    nombre: "AUSTRAL TECH S.A.",
+    telefono: "5491151022658",
+    email: "austral@example.com",
+    email_2: null,
+    ...overrides,
+  };
+}
+
+test("cada paquete incluye el contacto del cliente", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    contactos: { "10001": contacto() },
+  });
+
+  assert.deepEqual(lote.paquetes[0].contacto, contacto());
+  assert.equal(lote.paquetes[0].tieneContacto, true);
+  assert.equal(lote.resumen.paquetesConContacto, 1);
+  assert.equal(lote.resumen.sinContacto, 0);
+  assert.deepEqual(lote.sinContacto, []);
+});
+
+test("un cliente sin contacto se reporta y no frena el paquete", () => {
+  const lote = armarLote({ validas: [comprobante()] });
+
+  assert.equal(lote.paquetes.length, 1);
+  assert.equal(lote.paquetes[0].contacto, null);
+  assert.equal(lote.paquetes[0].tieneContacto, false);
+  assert.deepEqual(lote.sinContacto, [
+    {
+      cliente_codigo: "10001",
+      razon_social: "AUSTRAL TECH S.A.",
+      comprobantes: 1,
+    },
+  ]);
+  assert.equal(lote.resumen.sinContacto, 1);
+});
+
+test("un contacto con solo nombre no alcanza para notificar", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    contactos: { "10001": contacto({ telefono: null, email: null, email_2: null }) },
+  });
+
+  assert.equal(lote.paquetes[0].tieneContacto, false);
+  assert.equal(lote.resumen.sinContacto, 1);
+});
+
+test("un contacto con solo teléfono alcanza para notificar", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    contactos: { "10001": contacto({ email: null, email_2: null }) },
+  });
+
+  assert.equal(lote.paquetes[0].tieneContacto, true);
+  assert.equal(lote.resumen.sinContacto, 0);
+});
+
+test("el contacto también puede venir en un Map", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    contactos: new Map([["10001", contacto()]]),
+  });
+
+  assert.equal(lote.paquetes[0].tieneContacto, true);
+  assert.deepEqual(lote.paquetes[0].contacto, contacto());
+});
+
+test("un contacto que no aparece en la planilla se reporta, no se descarta", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    contactos: {
+      "10001": contacto(),
+      "99999": { nombre: "SIN COMPROBANTES", telefono: null, email: null, email_2: null },
+    },
+  });
+
+  assert.deepEqual(lote.contactosSinComprobante, [
+    { nro_cliente: 99999, nombre: "SIN COMPROBANTES" },
+  ]);
+  assert.equal(lote.resumen.contactosSinComprobante, 1);
+});
