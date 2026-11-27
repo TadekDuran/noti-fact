@@ -42,3 +42,7 @@ next-env.d.ts
 
 # local process docs (odd/) stay out of version control
 odd/
+
+# real client data used as samples: CUITs, razones sociales and amounts
+example_pdf/
+example_excel/
