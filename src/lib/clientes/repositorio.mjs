@@ -12,7 +12,7 @@ import "server-only";
  */
 
 const TABLA = "clientes";
-const CAMPOS = "nro_cliente,nombre,telefono,email,email_2";
+const CAMPOS = "nro_cliente,razon_social,telefono,email,email_2";
 
 function configuracion() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -93,7 +93,7 @@ export async function guardarContactos(contactos = []) {
 
     return {
       nro_cliente: contacto.nro_cliente,
-      nombre: contacto.nombre ?? previo?.nombre ?? null,
+      razon_social: contacto.razon_social ?? previo?.razon_social ?? null,
       telefono: contacto.telefono ?? previo?.telefono ?? null,
       email: contacto.email ?? previo?.email ?? null,
       email_2: contacto.email_2 ?? previo?.email_2 ?? null,

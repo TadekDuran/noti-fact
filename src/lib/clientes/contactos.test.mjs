@@ -83,7 +83,7 @@ test("lee contactos, ignora el relleno y usa la columna normalizada de teléfono
 
   assert.deepEqual(porCodigo.get(52795), {
     nro_cliente: 52795,
-    nombre: "EL CHALERO S.A",
+    razon_social: "EL CHALERO S.A",
     telefono: "5492346654584",
     email: "finanzas@rossiequipamientos.com.ar",
     email_2: null,
@@ -91,7 +91,7 @@ test("lee contactos, ignora el relleno y usa la columna normalizada de teléfono
 
   assert.deepEqual(porCodigo.get(4345), {
     nro_cliente: 4345,
-    nombre: "OXIMETAL SACFEI",
+    razon_social: "OXIMETAL SACFEI",
     telefono: null,
     email: "monica.romeo@oximetal.com.ar",
     email_2: "contaduria@oximetal.com.ar",
@@ -99,7 +99,7 @@ test("lee contactos, ignora el relleno y usa la columna normalizada de teléfono
 
   assert.deepEqual(porCodigo.get(77777), {
     nro_cliente: 77777,
-    nombre: "SOLO NOMBRE",
+    razon_social: "SOLO NOMBRE",
     telefono: null,
     email: null,
     email_2: null,

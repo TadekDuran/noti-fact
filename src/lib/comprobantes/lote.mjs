@@ -42,7 +42,7 @@ function contactoDe(contactos, codigo) {
 function normalizarContacto(contacto) {
   if (!contacto) return null;
   return {
-    nombre: contacto.nombre ?? null,
+    razon_social: contacto.razon_social ?? null,
     telefono: contacto.telefono ?? null,
     email: contacto.email ?? null,
     email_2: contacto.email_2 ?? null,
@@ -233,7 +233,7 @@ export function armarLote({
     .filter(([codigo]) => !codigosEnPlanilla.has(String(codigo)))
     .map(([codigo, contacto]) => ({
       nro_cliente: Number(codigo),
-      nombre: contacto?.nombre ?? null,
+      razon_social: contacto?.razon_social ?? null,
     }))
     .sort((a, b) => a.nro_cliente - b.nro_cliente);
 

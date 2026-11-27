@@ -190,7 +190,7 @@ test("las filas rechazadas se reportan y no entran en el lote", () => {
 
 function contacto(overrides = {}) {
   return {
-    nombre: "AUSTRAL TECH S.A.",
+    razon_social: "AUSTRAL TECH S.A.",
     telefono: "5491151022658",
     email: "austral@example.com",
     email_2: null,
@@ -262,12 +262,12 @@ test("un contacto que no aparece en la planilla se reporta, no se descarta", () 
     validas: [comprobante()],
     contactos: {
       "10001": contacto(),
-      "99999": { nombre: "SIN COMPROBANTES", telefono: null, email: null, email_2: null },
+      "99999": { razon_social: "SIN COMPROBANTES", telefono: null, email: null, email_2: null },
     },
   });
 
   assert.deepEqual(lote.contactosSinComprobante, [
-    { nro_cliente: 99999, nombre: "SIN COMPROBANTES" },
+    { nro_cliente: 99999, razon_social: "SIN COMPROBANTES" },
   ]);
   assert.equal(lote.resumen.contactosSinComprobante, 1);
 });

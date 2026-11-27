@@ -30,7 +30,7 @@ const ALIAS = {
     "codigo cliente",
     "cod cliente",
   ],
-  nombre: ["nombre", "razon social", "cliente"],
+  razon_social: ["nombre", "razon social", "cliente"],
   // El teléfono normalizado por fórmula (columna D en la planilla real).
   telefono: ["telefono"],
   // El teléfono tal como lo escribe el cliente (columna C en la planilla real).
@@ -90,13 +90,13 @@ function mapearColumnas(encabezados, cantidad) {
     }
   }
 
-  if (!columnas.nombre && columnas.nro_cliente) {
+  if (!columnas.razon_social && columnas.nro_cliente) {
     const candidata = columnas.nro_cliente + 1;
     if (
       candidata <= cantidad &&
       !Object.values(columnas).includes(candidata)
     ) {
-      columnas.nombre = candidata;
+      columnas.razon_social = candidata;
     }
   }
 
@@ -173,7 +173,7 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
       return;
     }
 
-    const nombre = texto(valor("nombre")) || null;
+    const razonSocial = texto(valor("razon_social")) || null;
 
     const telefonoCrudo = valor("telefono");
     const telefonoFormateado = valor("telefono_formateado");
@@ -217,7 +217,7 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
       });
     }
 
-    if (!nombre && !telefono && !email && !email2) {
+    if (!razonSocial && !telefono && !email && !email2) {
       rechazados.push({
         fila: numeroFila,
         motivo: "sin_datos",
@@ -228,7 +228,7 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
 
     candidatas.push({
       nro_cliente: nroCliente,
-      nombre,
+      razon_social: razonSocial,
       telefono,
       email,
       email_2: email2,
