@@ -93,6 +93,16 @@ export async function buscarClientes({
   };
 }
 
+/** Cliente puntual para `GET /api/clientes/[nroCliente]`, o `null` si no existe. */
+export async function obtenerCliente(nroCliente) {
+  const respuesta = await pedir(
+    `${TABLA}?select=${CAMPOS}&nro_cliente=eq.${encodeURIComponent(nroCliente)}&limit=1`,
+  );
+  const filas = await respuesta.json();
+
+  return filas?.[0] ?? null;
+}
+
 /**
  * Upsert por `nro_cliente` sin pisar datos existentes con `null`.
  *
