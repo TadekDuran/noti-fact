@@ -191,9 +191,8 @@ test("las filas rechazadas se reportan y no entran en el lote", () => {
 function contacto(overrides = {}) {
   return {
     razon_social: "AUSTRAL TECH S.A.",
-    telefono: "5491151022658",
-    email: "austral@example.com",
-    email_2: null,
+    emails: ["austral@example.com"],
+    telefonos: ["5491151022658"],
     ...overrides,
   };
 }
@@ -230,7 +229,7 @@ test("un cliente sin contacto se reporta y no frena el paquete", () => {
 test("un contacto con solo nombre no alcanza para notificar", () => {
   const lote = armarLote({
     validas: [comprobante()],
-    contactos: { "10001": contacto({ telefono: null, email: null, email_2: null }) },
+    contactos: { "10001": contacto({ emails: [], telefonos: [] }) },
   });
 
   assert.equal(lote.paquetes[0].tieneContacto, false);
@@ -240,7 +239,7 @@ test("un contacto con solo nombre no alcanza para notificar", () => {
 test("un contacto con solo teléfono alcanza para notificar", () => {
   const lote = armarLote({
     validas: [comprobante()],
-    contactos: { "10001": contacto({ email: null, email_2: null }) },
+    contactos: { "10001": contacto({ emails: [] }) },
   });
 
   assert.equal(lote.paquetes[0].tieneContacto, true);
@@ -262,7 +261,7 @@ test("un contacto que no aparece en la planilla se reporta, no se descarta", () 
     validas: [comprobante()],
     contactos: {
       "10001": contacto(),
-      "99999": { razon_social: "SIN COMPROBANTES", telefono: null, email: null, email_2: null },
+      "99999": { razon_social: "SIN COMPROBANTES", emails: [], telefonos: [] },
     },
   });
 

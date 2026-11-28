@@ -7,6 +7,7 @@ import {
   LIMITE_POR_DEFECTO,
   construirConsulta,
   leerTotal,
+  normalizarPaginacion,
   normalizarParametros,
 } from "./consulta.mjs";
 
@@ -102,4 +103,12 @@ test("leerTotal toma el total de Content-Range y cae al valor por defecto", () =
   assert.equal(leerTotal(null), 0);
   assert.equal(leerTotal("0-9/abc", 7), 7);
   assert.equal(leerTotal(undefined, 7), 7);
+});
+
+test("normalizarPaginacion ignora la búsqueda y valida solo limit/offset", () => {
+  assert.deepEqual(normalizarPaginacion(parametros("q=ana&limit=5&offset=10")), {
+    limite: 5,
+    desplazamiento: 10,
+  });
+  assert.throws(() => normalizarPaginacion(parametros("limit=0")), /limit/);
 });

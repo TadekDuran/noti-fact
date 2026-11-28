@@ -3,12 +3,14 @@
  *
  * Vive aparte de `repositorio.mjs` porque es lógica pura: no toca la red ni
  * importa `server-only`, así se puede testear con `node --test`.
+ *
+ * `normalizarPaginacion` y `leerTotal` también los usa el historial de lotes.
  */
 
 export const LIMITE_POR_DEFECTO = 50;
 export const LIMITE_MAXIMO = 200;
 
-export const CAMPOS = "nro_cliente,razon_social,telefono,email,email_2";
+export const CAMPOS = "nro_cliente,razon_social,telefonos,emails";
 
 const TABLA = "clientes";
 const SOLO_DIGITOS = /^\d+$/;
@@ -24,6 +26,13 @@ export function normalizarParametros(searchParams) {
 
   return {
     q: texto === "" ? null : texto,
+    ...normalizarPaginacion(searchParams),
+  };
+}
+
+/** Lee solo `limit` y `offset`. Lo comparten los listados de clientes y lotes. */
+export function normalizarPaginacion(searchParams) {
+  return {
     limite: leerEntero(searchParams.get("limit"), {
       porDefecto: LIMITE_POR_DEFECTO,
       minimo: 1,

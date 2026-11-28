@@ -6,55 +6,21 @@ import {
   construirConsulta,
   leerTotal,
 } from "./consulta.mjs";
+import {
+  normalizarEmails,
+  normalizarTelefonos,
+  unirListas,
+} from "./contactos.mjs";
+import { pedir } from "../supabase/rest.mjs";
 
 /**
  * Acceso a la tabla `clientes` por PostgREST.
  *
- * La app usa Auth.js (no Supabase Auth), así que no hay un JWT de Supabase que
- * satisfaga RLS. La única forma segura es la secret key, y solo del lado del
- * servidor. RLS queda habilitado sin políticas: la publishable key no ve nada.
- *
- * Se usa `fetch` directo en vez de `@supabase/supabase-js` porque el SDK
- * instancia Realtime y exige WebSocket nativo (Node 22+); acá solo hay REST.
+ * Los contactos se guardan como listas: `emails` y `telefonos`. El primero es
+ * el principal. El import es aditivo; el borrado explícito va por PATCH.
  */
 
 const TABLA = "clientes";
-
-function configuracion() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url || !key) {
-    throw new Error(
-      "Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SECRET_KEY en el entorno del servidor",
-    );
-  }
-
-  return { url: url.replace(/\/$/, ""), key };
-}
-
-async function pedir(ruta, opciones = {}) {
-  const { url, key } = configuracion();
-
-  const respuesta = await fetch(`${url}/rest/v1/${ruta}`, {
-    ...opciones,
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/json",
-      ...opciones.headers,
-    },
-    cache: "no-store",
-  });
-
-  if (!respuesta.ok) {
-    const cuerpo = await respuesta.text();
-    throw new Error(`Supabase respondió ${respuesta.status}: ${cuerpo}`);
-  }
-
-  return respuesta;
-}
 
 /** Contactos indexados por código de cliente (string), listos para el lote. */
 export async function listarContactos() {
@@ -104,11 +70,12 @@ export async function obtenerCliente(nroCliente) {
 }
 
 /**
- * Upsert por `nro_cliente` sin pisar datos existentes con `null`.
+ * Upsert por `nro_cliente` con listas aditivas.
  *
  * El Excel de contactos puede llegar incompleto: un campo vacío no debe borrar
- * lo que ya estaba guardado. Por eso se lee lo existente y se combina antes de
- * escribir.
+ * lo que ya estaba guardado. Por eso se lee lo existente y se une antes de
+ * escribir: un email nuevo se suma, nunca reemplaza. El borrado explícito va
+ * por `PATCH /api/clientes/[nroCliente]`.
  */
 export async function guardarContactos(contactos = []) {
   if (contactos.length === 0) {
@@ -132,9 +99,14 @@ export async function guardarContactos(contactos = []) {
     return {
       nro_cliente: contacto.nro_cliente,
       razon_social: contacto.razon_social ?? previo?.razon_social ?? null,
-      telefono: contacto.telefono ?? previo?.telefono ?? null,
-      email: contacto.email ?? previo?.email ?? null,
-      email_2: contacto.email_2 ?? previo?.email_2 ?? null,
+      emails: unirListas(
+        previo?.emails ?? [],
+        normalizarEmails([contacto.email, contacto.email_2]),
+      ),
+      telefonos: unirListas(
+        previo?.telefonos ?? [],
+        normalizarTelefonos([contacto.telefono]),
+      ),
       updated_at: ahora,
     };
   });

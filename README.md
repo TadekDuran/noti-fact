@@ -57,5 +57,9 @@ Copiar `.env.example` a `.env.local` y completar:
 - `POST /api/comprobantes/lote` — cruza el Excel de comprobantes con los PDFs y
   los contactos persistidos.
 
+Los contactos se guardan como listas (`emails`, `telefonos`); el primero es el
+principal. El import es aditivo: suma contactos, nunca borra. Para borrar uno,
+se usa `PATCH`.
+
 Todas las rutas exigen sesión de admin. El envío de notificaciones todavía no
 está implementado.
