@@ -48,6 +48,9 @@ Copiar `.env.example` a `.env.local` y completar:
 
 ## API
 
+- `GET /api/clientes` — listado paginado de contactos. Acepta `q` (busca por
+  razón social y, si es numérico, por número de cliente), `limit` (1-200,
+  default 50) y `offset`. Devuelve `{ total, limit, offset, clientes }`.
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
 - `POST /api/clientes/import` — importa el Excel de contactos a `public.clientes`.
 - `POST /api/comprobantes/lote` — cruza el Excel de comprobantes con los PDFs y

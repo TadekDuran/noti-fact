@@ -1,5 +1,12 @@
 import "server-only";
 
+import {
+  CAMPOS,
+  LIMITE_POR_DEFECTO,
+  construirConsulta,
+  leerTotal,
+} from "./consulta.mjs";
+
 /**
  * Acceso a la tabla `clientes` por PostgREST.
  *
@@ -12,7 +19,6 @@ import "server-only";
  */
 
 const TABLA = "clientes";
-const CAMPOS = "nro_cliente,razon_social,telefono,email,email_2";
 
 function configuracion() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -63,6 +69,28 @@ export async function listarContactos() {
   }
 
   return porCodigo;
+}
+
+/**
+ * Listado paginado para `GET /api/clientes`.
+ *
+ * `Prefer: count=exact` hace que PostgREST devuelva el total en
+ * `Content-Range`, así el cliente puede paginar sin una segunda consulta.
+ */
+export async function buscarClientes({
+  q = null,
+  limite = LIMITE_POR_DEFECTO,
+  desplazamiento = 0,
+} = {}) {
+  const respuesta = await pedir(construirConsulta({ q, limite, desplazamiento }), {
+    headers: { Prefer: "count=exact" },
+  });
+  const filas = await respuesta.json();
+
+  return {
+    total: leerTotal(respuesta.headers.get("content-range"), filas?.length ?? 0),
+    clientes: filas ?? [],
+  };
 }
 
 /**
