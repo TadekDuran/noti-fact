@@ -52,6 +52,8 @@ Copiar `.env.example` a `.env.local` y completar:
   razón social y, si es numérico, por número de cliente), `limit` (1-200,
   default 50) y `offset`. Devuelve `{ total, limit, offset, clientes }`.
 - `GET /api/clientes/[nroCliente]` — detalle de un cliente. `404` si no existe.
+- `PATCH /api/clientes/[nroCliente]` — edición parcial de `razon_social`,
+  `emails` y `telefonos`. Un campo ausente no se toca; `null` limpia la lista.
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
 - `POST /api/clientes/import` — importa el Excel de contactos a `public.clientes`.
 - `POST /api/comprobantes/lote` — cruza el Excel de comprobantes con los PDFs y

@@ -70,6 +70,29 @@ export async function obtenerCliente(nroCliente) {
 }
 
 /**
+ * Edición parcial para `PATCH /api/clientes/[nroCliente]`.
+ *
+ * `cambios` ya viene validado por `edicion.mjs`. Devuelve la fila actualizada o
+ * `null` si el cliente no existe.
+ */
+export async function actualizarCliente(nroCliente, cambios) {
+  const respuesta = await pedir(
+    `${TABLA}?nro_cliente=eq.${encodeURIComponent(nroCliente)}&select=${CAMPOS}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        ...cambios,
+        updated_at: new Date().toISOString(),
+      }),
+    },
+  );
+  const filas = await respuesta.json();
+
+  return filas?.[0] ?? null;
+}
+
+/**
  * Upsert por `nro_cliente` con listas aditivas.
  *
  * El Excel de contactos puede llegar incompleto: un campo vacío no debe borrar
