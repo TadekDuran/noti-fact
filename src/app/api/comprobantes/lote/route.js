@@ -1,5 +1,6 @@
 import { getAdminSession } from "@/lib/require-admin";
 import { listarContactos } from "@/lib/clientes/repositorio.mjs";
+import { guardarLogLote } from "@/lib/lotes/repositorio.mjs";
 import {
   HOJA_POR_DEFECTO,
   leerPlanilla,
@@ -75,12 +76,26 @@ export async function POST(request) {
 
     const { validas, rechazadas } = normalizarFilas(filas);
     const contactos = await listarContactos();
+    const lote = armarLote({ validas, rechazadas, archivos, contactos });
+    const nombreArchivo = archivo.name || "comprobantes.xlsx";
+
+    try {
+      await guardarLogLote({
+        actorEmail: session.user.email,
+        archivo: nombreArchivo,
+        hoja: hojaLeida,
+        resumen: lote.resumen,
+      });
+    } catch (error) {
+      // El log es auditoría: si falla, no se pierde el resultado del lote.
+      console.error("No se pudo registrar el log del lote", error);
+    }
 
     return json({
-      archivo: archivo.name || "comprobantes.xlsx",
+      archivo: nombreArchivo,
       hoja: hojaLeida,
       filas: filas.length,
-      ...armarLote({ validas, rechazadas, archivos, contactos }),
+      ...lote,
     });
   } catch (error) {
     return json({ error: error?.message ?? "Error inesperado procesando el archivo" }, 500);
