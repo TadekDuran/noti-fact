@@ -5,12 +5,14 @@ import { guardarContactos } from "@/lib/clientes/repositorio.mjs";
 /**
  * POST /api/clientes/import
  *
- * Importa el Excel de contactos a `public.clientes`. Es idempotente: cada fila
- * se upsertea por `nro_cliente` y un campo vacío no borra lo que ya estaba.
+ * Importa la planilla de contactos a `public.clientes`. Es idempotente: cada
+ * fila se upsertea por `nro_cliente` y un campo vacío no borra lo que ya estaba.
  *
  * Entrada (multipart):
- *   file → Excel de contactos (hoja "Sheet1" por defecto)
- *   hoja → nombre de hoja, si no es la de siempre
+ *   file → planilla de contactos. Acepta xlsx, xlsm, xlsb, xls, ods, numbers,
+ *          csv y exports HTML: el formato se detecta por contenido y la hoja se
+ *          elige por sus encabezados, no por nombre.
+ *   hoja → nombre de hoja, solo si se quiere forzar una en particular
  */
 
 function json(data, status = 200) {
@@ -42,8 +44,11 @@ export async function POST(request) {
     resultado = await leerContactos(buffer, { hoja });
   } catch (error) {
     return json(
-      { error: error?.message ?? "Error inesperado leyendo el archivo" },
-      400,
+      {
+        error: error?.message ?? "Error inesperado leyendo el archivo",
+        detalle: error?.detalle ?? null,
+      },
+      error?.status ?? 400,
     );
   }
 
@@ -53,6 +58,8 @@ export async function POST(request) {
     return json({
       archivo: archivo.name || "contactos.xlsx",
       hoja: resultado.hoja,
+      formato: resultado.formato,
+      filaEncabezado: resultado.filaEncabezado,
       filas: resultado.filas,
       ...guardado,
       duplicados: resultado.duplicados,

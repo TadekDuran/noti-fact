@@ -1,10 +1,13 @@
 /**
- * Lectura del Excel de contactos del cliente.
+ * Lectura de la planilla de contactos del cliente.
  *
  * La planilla real viene con encabezados irregulares: la columna del nombre no
  * tiene título y el teléfono aparece dos veces (formateado y normalizado por
  * fórmula). El parser se adapta a eso sin adivinar: si un dato no se puede
  * normalizar, se reporta y el contacto se importa con lo que sí sirve.
+ *
+ * El formato se detecta por contenido y la hoja por sus encabezados, no por el
+ * nombre (ver `../excel.mjs`).
  *
  * Reglas:
  *   - El código de cliente es la identidad. Sin código válido, la fila se rechaza.
@@ -14,12 +17,7 @@
  *   - Los correos inválidos y los teléfonos ilegibles se reportan como advertencia.
  */
 
-import ExcelJS from "exceljs";
-
-import { normalizarEncabezado, texto, valorDeCelda } from "../excel.mjs";
-
-/** Hoja del export de contactos. */
-export const HOJA_CONTACTOS = "Sheet1";
+import { elegirHoja, leerFilas, leerLibro, texto } from "../excel.mjs";
 
 const ALIAS = {
   nro_cliente: [
@@ -38,6 +36,9 @@ const ALIAS = {
   email: ["mails 1", "mail 1", "email 1", "mail", "email", "correo"],
   email_2: ["mails 2", "mail 2", "email 2", "correo 2"],
 };
+
+/** Sin la columna del código no hay identidad: la hoja no sirve. */
+const CAMPOS_REQUERIDOS = ["nro_cliente"];
 
 /** Código de cliente a entero positivo. Null si no sirve. */
 export function normalizarCodigoCliente(valor) {
@@ -126,47 +127,40 @@ function aLista(valores) {
 }
 
 /**
- * Mapea los encabezados a columnas. La planilla real no titula el nombre, así
- * que si no aparece por alias se usa la columna inmediatamente a la derecha
- * del código de cliente.
+ * Completa el mapa de columnas con las reglas propias del export de contactos.
+ * La planilla real no titula el nombre, así que si no aparece por alias se usa
+ * la columna inmediatamente a la derecha del código de cliente.
  */
-function mapearColumnas(encabezados, cantidad) {
-  const columnas = {};
+function completarColumnas(columnas, ancho) {
+  const resultado = { ...columnas };
 
-  for (const [campo, alias] of Object.entries(ALIAS)) {
-    for (let columna = 1; columna <= cantidad; columna++) {
-      if (alias.includes(encabezados[columna])) {
-        columnas[campo] = columna;
-        break;
-      }
-    }
-  }
-
-  if (!columnas.razon_social && columnas.nro_cliente) {
-    const candidata = columnas.nro_cliente + 1;
-    if (
-      candidata <= cantidad &&
-      !Object.values(columnas).includes(candidata)
-    ) {
-      columnas.razon_social = candidata;
+  if (!("razon_social" in resultado) && "nro_cliente" in resultado) {
+    const candidata = resultado.nro_cliente + 1;
+    if (candidata < ancho && !Object.values(resultado).includes(candidata)) {
+      resultado.razon_social = candidata;
     }
   }
 
   // Si la planilla no trae la columna normalizada, se normaliza la formateada.
-  if (!columnas.telefono && columnas.telefono_formateado) {
-    columnas.telefono = columnas.telefono_formateado;
+  if (!("telefono" in resultado) && "telefono_formateado" in resultado) {
+    resultado.telefono = resultado.telefono_formateado;
   }
 
-  return columnas;
+  return resultado;
 }
 
 /**
  * Lee el Excel de contactos.
  *
+ * Acepta cualquier formato soportado y elige la hoja por sus encabezados, no
+ * por su nombre. `hoja` es solo un override explícito.
+ *
  * @param {Buffer|Uint8Array} buffer
  * @param {{ hoja?: string }} [opciones]
  * @returns {Promise<{
  *   hoja: string,
+ *   formato: string,
+ *   filaEncabezado: number,
  *   filas: number,
  *   contactos: Array<object>,
  *   duplicados: Array<{ nro_cliente: number, cantidad: number }>,
@@ -174,44 +168,28 @@ function mapearColumnas(encabezados, cantidad) {
  *   advertencias: Array<object>,
  * }>}
  */
-export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
-  const libro = new ExcelJS.Workbook();
-  await libro.xlsx.load(Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer));
+export async function leerContactos(buffer, { hoja } = {}) {
+  const libro = leerLibro(buffer);
 
-  const worksheet = libro.getWorksheet(hoja);
-  if (!worksheet) {
-    const disponibles = libro.worksheets.map((w) => w.name).join(", ");
-    throw new Error(
-      `La planilla no tiene la hoja "${hoja}". Hojas disponibles: ${disponibles}`,
-    );
-  }
-
-  const cantidad = Math.max(worksheet.columnCount, 1);
-  const encabezados = [];
-  worksheet.getRow(1).eachCell({ includeEmpty: true }, (celda, columna) => {
-    encabezados[columna] = normalizarEncabezado(valorDeCelda(celda));
+  const elegida = elegirHoja(libro.hojas, {
+    alias: ALIAS,
+    requeridos: CAMPOS_REQUERIDOS,
+    nombre: hoja,
   });
 
-  const columnas = mapearColumnas(encabezados, cantidad);
-  if (!columnas.nro_cliente) {
-    throw new Error('La hoja de contactos no tiene la columna "N° Cliente"');
-  }
-
+  const columnas = completarColumnas(elegida.columnas, elegida.ancho);
   const candidatas = [];
   const rechazados = [];
   const advertencias = [];
   let filas = 0;
 
-  worksheet.eachRow({ includeEmpty: false }, (row, numeroFila) => {
-    if (numeroFila === 1) return;
+  for (const fila of leerFilas(elegida.hoja, { fila: elegida.fila, columnas })) {
+    const numeroFila = fila._fila;
 
-    const valor = (campo) => {
-      const columna = columnas[campo];
-      return columna ? valorDeCelda(row.getCell(columna)) : null;
-    };
+    const valor = (campo) => fila[campo] ?? null;
 
     const crudo = valor("nro_cliente");
-    if (texto(crudo) === "") return; // relleno de la fórmula de teléfono
+    if (texto(crudo) === "") continue; // relleno de la fórmula de teléfono
 
     filas += 1;
 
@@ -222,7 +200,7 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
         motivo: "nro_cliente_invalido",
         nro_cliente: texto(crudo),
       });
-      return;
+      continue;
     }
 
     const razonSocial = texto(valor("razon_social")) || null;
@@ -275,7 +253,7 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
         motivo: "sin_datos",
         nro_cliente: nroCliente,
       });
-      return;
+      continue;
     }
 
     candidatas.push({
@@ -285,7 +263,7 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
       email,
       email_2: email2,
     });
-  });
+  }
 
   const ocurrencias = new Map();
   for (const contacto of candidatas) {
@@ -305,7 +283,9 @@ export async function leerContactos(buffer, { hoja = HOJA_CONTACTOS } = {}) {
   );
 
   return {
-    hoja: worksheet.name,
+    hoja: elegida.nombre,
+    formato: libro.formato,
+    filaEncabezado: elegida.fila,
     filas,
     contactos,
     duplicados,
