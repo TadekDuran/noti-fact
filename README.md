@@ -86,9 +86,17 @@ Copiar `.env.example` a `.env.local` y completar:
 - `GET /api/clientes` — listado paginado de contactos. Acepta `q` (busca por
   razón social y, si es numérico, por número de cliente), `limit` (1-200,
   default 50) y `offset`. Devuelve `{ total, limit, offset, clientes }`.
+- `POST /api/clientes` — alta individual sin planilla. Cuerpo
+  `{ nro_cliente, razon_social?, emails?, telefonos? }`; responde `201` con el
+  cliente y `409` si ese número ya existe. El alta no pisa datos: editar es
+  `PATCH`. Alcanza con un dato además del número (razón social, email o
+  teléfono).
 - `GET /api/clientes/[nroCliente]` — detalle de un cliente. `404` si no existe.
 - `PATCH /api/clientes/[nroCliente]` — edición parcial de `razon_social`,
   `emails` y `telefonos`. Un campo ausente no se toca; `null` limpia la lista.
+- `DELETE /api/clientes/[nroCliente]` — borra el cliente y devuelve la fila
+  borrada. `404` si no existe. Para quitar un email o un teléfono puntual se
+  usa `PATCH` con `null`; el `DELETE` es para el cliente entero.
 - `GET /api/lotes` — historial paginado de corridas del lote de carga.
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
 - `POST /api/clientes/import` — importa la planilla de contactos a
@@ -105,8 +113,9 @@ contrato de columnas, responden `422` con `detalle`: una línea por hoja con las
 columnas que le faltan.
 
 Los contactos se guardan como listas (`emails`, `telefonos`); el primero es el
-principal. El import es aditivo: suma contactos, nunca borra. Para borrar uno,
-se usa `PATCH`.
+principal. El import es aditivo: suma contactos, nunca borra. Para quitar un
+contacto puntual se usa `PATCH` con `null`; para dar de baja al cliente entero,
+`DELETE`.
 
 Todas las rutas exigen sesión de admin. El envío de notificaciones todavía no
 está implementado.

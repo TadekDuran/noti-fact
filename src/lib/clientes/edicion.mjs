@@ -6,6 +6,9 @@
  *
  * Semántica: edición parcial. Un campo ausente no se toca; `null` limpia una
  * lista. `razon_social` no se puede vaciar: es el nombre del cliente.
+ *
+ * `listaValidada` también la usa el alta (`alta.mjs`): las reglas de una lista
+ * de contactos son las mismas para crear y para editar.
  */
 
 import {
@@ -66,7 +69,7 @@ export function normalizarCambios(cuerpo) {
   return cambios;
 }
 
-function listaValidada(valor, normalizarUno, normalizarLista, campo, etiqueta) {
+export function listaValidada(valor, normalizarUno, normalizarLista, campo, etiqueta) {
   if (valor === null) return [];
   if (!Array.isArray(valor)) {
     throw new Error(`'${campo}' debe ser una lista o null`);
