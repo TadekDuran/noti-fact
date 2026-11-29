@@ -2,5 +2,8 @@
   "imports": {
     "pdf-parse": "npm:pdf-parse@1.1.1",
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2"
+  },
+  "tasks": {
+    "test": "deno test --allow-read"
   }
 }

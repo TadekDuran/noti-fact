@@ -1,13 +1,7 @@
-import pdf from "pdf-parse";
-import { createClient } from "@supabase/supabase-js";
+﻿import { createClient } from "@supabase/supabase-js";
 
-import {
-  extraerCliente,
-  extraerIdentidad,
-  extraerPuntoVenta,
-  numeroDeNombre,
-  type Identidad,
-} from "./identidad.ts";
+import type { Identidad } from "./identidad.ts";
+import { procesarArchivo, resumirLote, type ResultadoArchivo } from "./proceso.ts";
 
 // Esta función es server-to-server: su único cliente legítimo es el route
 // handler `/api/extract` de la app Next. No se exponen headers CORS a propósito,
@@ -60,9 +54,6 @@ const supabaseAdmin = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '' // Esta variable ya viene configurada por defecto en Supabase
 )
 
-// --- IDENTIDAD DEL COMPROBANTE ---------------------------------------------
-// La extracción vive en `identidad.ts` para poder testearla con `deno test`.
-
 // --- STORAGE ----------------------------------------------------------------
 
 /**
@@ -73,7 +64,7 @@ const supabaseAdmin = createClient(
  * sobrescribe en vez de duplicar.
  */
 async function subirIdentificado(
-  uint8Array: Uint8Array,
+  uint8Array: Uint8Array<ArrayBuffer>,
   identidad: Identidad
 ): Promise<string> {
   const path = `${identidad.codigo}/${identidad.numero}.pdf`
@@ -89,7 +80,7 @@ async function subirIdentificado(
   return data.path
 }
 
-async function subirACuarentena(uint8Array: Uint8Array, nombre: string): Promise<string> {
+async function subirACuarentena(uint8Array: Uint8Array<ArrayBuffer>, nombre: string): Promise<string> {
   const seguro = nombre.replace(/[^A-Za-z0-9._-]/g, '_').slice(-120) || 'documento.pdf'
   const path = `${CARPETA_CUARENTENA}/${Date.now()}_${crypto.randomUUID().slice(0, 8)}_${seguro}`
 
@@ -104,106 +95,46 @@ async function subirACuarentena(uint8Array: Uint8Array, nombre: string): Promise
   return data.path
 }
 
-// --- PROCESAMIENTO ----------------------------------------------------------
+/**
+ * Compara lo que ya hay en Storage con lo que se quiere subir.
+ *
+ * El path determinista es cómodo, pero dos comprobantes distintos con la misma
+ * identidad escribirían el mismo objeto. Con `upsert` eso es una pérdida de
+ * datos silenciosa, así que la colisión se detecta antes de escribir.
+ *
+ * Falla cerrado: si el objeto no se puede leer por un motivo distinto de "no
+ * existe", lanza y el archivo se reporta con error en vez de sobrescribir a
+ * ciegas.
+ */
+async function yaExisteConOtroContenido(
+  uint8Array: Uint8Array<ArrayBuffer>,
+  path: string
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.storage.from(BUCKET).download(path)
 
-type ResultadoArchivo = {
-  original_filename: string
-  codigo: string | null
-  numero: number | null
-  identidad: string | null
-  punto_venta: number | null
-  // Compatibilidad con la respuesta anterior: ahora normalizado, sin ceros.
-  nro_factura: string | null
-  cliente: string | null
-  storage_path: string | null
-  identificado: boolean
-  motivo: string | null
-  error: string | null
+  if (error) {
+    const detalle = `${error.statusCode ?? ''} ${error.message ?? ''}`
+    if (/not\s*found|404/i.test(detalle)) return false
+    throw new Error(`No se pudo verificar ${path}: ${error.message}`)
+  }
+
+  if (!data) return false
+
+  const existente = new Uint8Array(await data.arrayBuffer())
+  if (existente.length !== uint8Array.length) return true
+  return existente.some((byte, i) => byte !== uint8Array[i])
 }
 
-// Procesa UN archivo. Nunca lanza: cualquier fallo se reporta en su propio
-// campo `error` para que no tumbe el resto del lote.
-async function procesarArchivo(file: File): Promise<ResultadoArchivo> {
-  const base: ResultadoArchivo = {
-    original_filename: file.name,
-    codigo: null,
-    numero: null,
-    identidad: null,
-    punto_venta: null,
-    nro_factura: null,
-    cliente: null,
-    storage_path: null,
-    identificado: false,
-    motivo: null,
-    error: null,
-  }
-
-  const esPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-  if (!esPdf) {
-    return { ...base, error: 'El archivo no es un PDF' }
-  }
-
-  try {
-    const arrayBuffer = await file.arrayBuffer()
-    const uint8Array = new Uint8Array(arrayBuffer)
-
-    // PASO 1: texto del PDF
-    const pdfData = await pdf(uint8Array)
-    const texto = pdfData.text
-
-    // PASO 2: identidad desde el contenido
-    const identidad = extraerIdentidad(texto)
-    const cliente = extraerCliente(texto)
-    const puntoVenta = extraerPuntoVenta(texto)
-    const numeroNombre = numeroDeNombre(file.name)
-
-    // PASO 3: verificación cruzada contra el nombre del archivo.
-    // Si el contenido dice 14068 y el nombre dice 97213, hay un error humano
-    // en algún lado. No se elige uno: se aparta para revisión.
-    if (identidad && numeroNombre && identidad.numero !== numeroNombre) {
-      const storagePath = await subirACuarentena(uint8Array, file.name)
-      return {
-        ...base,
-        codigo: identidad.codigo,
-        numero: identidad.numero,
-        identidad: `${identidad.codigo} ${identidad.numero}`,
-        punto_venta: puntoVenta,
-        nro_factura: String(identidad.numero),
-        cliente,
-        storage_path: storagePath,
-        motivo: `conflicto_identidad: el PDF dice ${identidad.codigo} ${identidad.numero} y el nombre del archivo dice ${numeroNombre}`,
-      }
-    }
-
-    if (!identidad) {
-      const storagePath = await subirACuarentena(uint8Array, file.name)
-      return {
-        ...base,
-        cliente,
-        storage_path: storagePath,
-        motivo: 'sin_identidad: no se encontró CODIGO / NRO en el PDF',
-      }
-    }
-
-    // PASO 4: path determinista
-    const storagePath = await subirIdentificado(uint8Array, identidad)
-
-    return {
-      original_filename: file.name,
-      codigo: identidad.codigo,
-      numero: identidad.numero,
-      identidad: `${identidad.codigo} ${identidad.numero}`,
-      punto_venta: puntoVenta,
-      nro_factura: String(identidad.numero),
-      cliente,
-      storage_path: storagePath,
-      identificado: true,
-      motivo: null,
-      error: null,
-    }
-  } catch (error: any) {
-    return { ...base, error: error.message ?? 'Error desconocido procesando el archivo' }
-  }
+/**
+ * Efectos externos de `procesarArchivo`.
+ *
+ * El procesamiento en sí vive en `proceso.ts` para poder correrlo contra los
+ * PDFs reales de `example_pdf/` sin tocar Storage.
+ */
+const subidores = {
+  yaExisteConOtroContenido,
+  identificado: subirIdentificado,
+  cuarentena: subirACuarentena,
 }
 
 // --- SERVIDOR PRINCIPAL ---
@@ -233,33 +164,11 @@ Deno.serve(async (req: Request) => {
     // paralelizar muchos PDFs en un Edge Function provoca OOM.
     const data: ResultadoArchivo[] = []
     for (const archivo of archivos) {
-      data.push(await procesarArchivo(archivo))
+      data.push(await procesarArchivo(archivo, subidores))
     }
 
-    const exitosos = data.filter((r) => r.error === null)
-    const identificados = exitosos.filter((r) => r.identificado)
-    const fallidos = data.length - exitosos.length
-    const sinIdentificar = exitosos.length - identificados.length
-
-    // 200 si al menos un archivo se procesó; 400 solo si fallaron todos.
-    const status = exitosos.length > 0 ? 200 : 400
-
-    return json(
-      {
-        // `success` solo si TODO el lote se identificó y subió sin errores.
-        success: fallidos === 0 && sinIdentificar === 0,
-        data,
-        resumen: {
-          total: data.length,
-          exitosos: exitosos.length,
-          fallidos,
-          identificados: identificados.length,
-          sinIdentificar,
-        },
-      },
-      status
-    )
-
+    const { cuerpo, status } = resumirLote(data)
+    return json(cuerpo, status)
   } catch (error: any) {
     return json({ error: error.message }, 400)
   }

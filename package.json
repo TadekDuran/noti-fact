@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib"
+    "test": "node --test src/lib && deno test --allow-read --config supabase/functions/extract-invoice/deno.json supabase/functions/extract-invoice",
+    "test:extract": "deno test --allow-read --config supabase/functions/extract-invoice/deno.json supabase/functions/extract-invoice"
   },
   "dependencies": {
     "@e965/xlsx": "^0.20.3",
