@@ -168,41 +168,42 @@ test("una fecha como celda de fecha real no se corre de día", async () => {
   assert.equal(validas[0].fecha_vencimiento, "2026-12-03");
 });
 
-test("el nombre de hoja explícito manda aunque haya otra candidata", async () => {
+test("con dos hojas completas gana la primera aunque la segunda tenga más columnas", async () => {
   const leida = await leerPlanilla(
     buffer([
-      ["Hoja2", [ENCABEZADOS, ...FILAS]],
-      ["Otra", [ENCABEZADOS, ...FILAS]],
+      ["Primera", [ENCABEZADOS, ...FILAS]],
+      ["Segunda", [[...ENCABEZADOS, "Moneda"], ...FILAS.map((fila) => [...fila, "PES"])]],
     ]),
-    { hoja: "Otra" },
   );
 
-  assert.equal(leida.hoja, "Otra");
+  assert.equal(leida.hoja, "Primera");
+  assert.deepEqual(leida.hojasCandidatas, ["Primera", "Segunda"]);
 });
 
-test("si la hoja pedida no existe, cae a detección automática", async () => {
-  const leida = await leerPlanilla(buffer([["Datos", [ENCABEZADOS, ...FILAS]]]), {
-    hoja: "Hoja2",
-  });
-
-  assert.equal(leida.hoja, "Datos");
-});
-
-test("si la hoja pedida existe pero está incompleta, reporta lo que falta", async () => {
-  const leida = await leerPlanilla(
-    buffer([["Parcial", [["Cód.", "Nro."], ["FEA", "97213"]]]]),
-    { hoja: "Parcial" },
+test("una hoja llamada Hoja2 con basura no gana por el nombre", async () => {  const leida = await leerPlanilla(
+    buffer([
+      ["Hoja2", [["PENDIENTES"], ["revisar con el contador"]]],
+      ["cosas raras", [ENCABEZADOS, ...FILAS]],
+    ]),
   );
 
-  assert.equal(leida.hoja, "Parcial");
-  assert.deepEqual(leida.columnasFaltantes, [
-    "cliente",
-    "razon_social",
-    "fecha",
-    "estado",
-    "total",
-    "saldo",
-  ]);
+  assert.equal(leida.hoja, "cosas raras");
+  assert.equal(leida.filas.length, 2);
+});
+
+test("una hoja parcial no alcanza: la planilla se rechaza con detalle", async () => {
+  await assert.rejects(
+    () =>
+      leerPlanilla(
+        buffer([["Parcial", [["Cód.", "Nro."], ["FEA", "97213"]]]]),
+      ),
+    (error) => {
+      assert.ok(error instanceof ErrorLectura);
+      assert.equal(error.status, 422);
+      assert.match(error.message, /faltan/);
+      return true;
+    },
+  );
 });
 
 test("sin ninguna hoja válida, falla con detalle y status 422", async () => {

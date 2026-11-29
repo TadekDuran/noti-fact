@@ -254,35 +254,25 @@ function resumir(analizadas) {
 }
 
 /**
- * Elige la hoja de datos por estructura, no por nombre.
+ * Elige la hoja de datos por estructura. El nombre de la hoja no participa en
+ * ninguna decisión: dos archivos con los mismos datos y hojas renombradas dan
+ * el mismo resultado.
  *
- * - `nombre`: si viene, esa hoja manda (aunque le falten columnas, para que la
- *   ruta responda 422 con el detalle en vez de adivinar otra); si no existe, se
- *   cae a detección automática.
- * - Sin nombre, gana la primera hoja que reconozca todos los campos requeridos,
- *   desempatando por cantidad de columnas reconocidas.
+ * Gana la **primera** hoja del libro que reconozca todos los campos requeridos
+ * en alguna de las primeras filas. No se desempata por cantidad de columnas: un
+ * libro con la hoja buena y una copia más rica no cambia de hoja según se
+ * agregue o saque una columna opcional. Si no hay ninguna hoja completa, no se
+ * elige nada: se reporta qué le falta a cada una.
  *
  * @returns {{
  *   hoja: { nombre: string, filas: Array<Array<unknown>> },
  *   nombre: string, fila: number, columnas: Record<string, number>,
- *   ancho: number, faltantes: string[], origen: string, candidatas: string[],
+ *   ancho: number, candidatas: string[],
  * }}
  */
-export function elegirHoja(
-  hojas,
-  { alias, requeridos, nombre, limite = FILAS_ENCABEZADO },
-) {
+export function elegirHoja(hojas, { alias, requeridos, limite = FILAS_ENCABEZADO }) {
   const analizadas = hojas.map((hoja) => analizarHoja(hoja, alias, requeridos, limite));
   const completas = analizadas.filter((analizada) => analizada.faltantes.length === 0);
-  const candidatas = completas.map((analizada) => analizada.nombre);
-
-  const pedida = nombre
-    ? analizadas.find((analizada) => analizada.nombre === nombre)
-    : null;
-
-  if (pedida) {
-    return { ...pedida, origen: "explicita", candidatas };
-  }
 
   if (completas.length === 0) {
     throw new ErrorLectura(
@@ -291,9 +281,17 @@ export function elegirHoja(
     );
   }
 
-  const elegida = [...completas].sort((a, b) => b.encontrados - a.encontrados)[0];
+  // `completas` conserva el orden del libro: la primera gana.
+  const elegida = completas[0];
 
-  return { ...elegida, origen: "autodetectada", candidatas };
+  return {
+    hoja: elegida.hoja,
+    nombre: elegida.nombre,
+    fila: elegida.fila,
+    columnas: elegida.columnas,
+    ancho: elegida.ancho,
+    candidatas: completas.map((analizada) => analizada.nombre),
+  };
 }
 
 /**

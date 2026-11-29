@@ -111,7 +111,78 @@ test("elegirHoja elige por encabezados aunque la hoja se llame distinto", () => 
 
   assert.equal(hoja.nombre, "Export 2026");
   assert.equal(hoja.fila, 1);
-  assert.equal(hoja.origen, "autodetectada");
+});
+
+test("el nombre de la hoja no influye: hojas renombradas dan el mismo resultado", () => {
+  const nombres = ["Hoja2", "Datos", "Export 2026", "cosas raras", "ABC"];
+  let esperado = null;
+
+  for (const nombre of nombres) {
+    const leido = leerLibro(buffer([[nombre, [ENCABEZADOS, ...FILAS]]]));
+    const hoja = elegirHoja(leido.hojas, { alias: ALIAS, requeridos: REQUERIDOS });
+    const filas = leerFilas(hoja.hoja, hoja);
+
+    if (esperado === null) esperado = filas;
+    else assert.deepEqual(filas, esperado, nombre);
+  }
+});
+
+test("una hoja llamada como el default viejo no tiene prioridad", () => {
+  const leido = leerLibro(
+    buffer([
+      ["Hoja2", [["Notas del mes"], ["Sin tabla"]]],
+      ["cosas raras", [ENCABEZADOS, ...FILAS]],
+    ]),
+  );
+
+  const hoja = elegirHoja(leido.hojas, { alias: ALIAS, requeridos: REQUERIDOS });
+
+  assert.equal(hoja.nombre, "cosas raras");
+});
+
+test("una hoja parcial no se elige si hay una completa", () => {
+  const leido = leerLibro(
+    buffer([
+      ["Parcial", [["Cód.", "Nro."], ["FEA", "97213"]]],
+      ["Completa", [ENCABEZADOS, ...FILAS]],
+    ]),
+  );
+
+  const hoja = elegirHoja(leido.hojas, { alias: ALIAS, requeridos: REQUERIDOS });
+
+  assert.equal(hoja.nombre, "Completa");
+  assert.deepEqual(hoja.candidatas, ["Completa"]);
+});
+
+test("si hay dos hojas completas, gana la primera en orden del libro y se reportan ambas", () => {
+  const leido = leerLibro(
+    buffer([
+      ["Primera", [ENCABEZADOS, ...FILAS]],
+      ["Segunda", [ENCABEZADOS, ...FILAS]],
+    ]),
+  );
+
+  const hoja = elegirHoja(leido.hojas, { alias: ALIAS, requeridos: REQUERIDOS });
+
+  assert.equal(hoja.nombre, "Primera");
+  assert.deepEqual(hoja.candidatas, ["Primera", "Segunda"]);
+});
+
+test("con dos hojas completas gana la primera aunque la segunda reconozca más columnas", () => {
+  const leido = leerLibro(
+    buffer([
+      ["Primera", [ENCABEZADOS, ...FILAS]],
+      ["Segunda", [[...ENCABEZADOS, "Moneda"], ...FILAS.map((fila) => [...fila, "ARS"])]],
+    ]),
+  );
+
+  const hoja = elegirHoja(leido.hojas, {
+    alias: { ...ALIAS, moneda: ["moneda"] },
+    requeridos: REQUERIDOS,
+  });
+
+  assert.equal(hoja.nombre, "Primera");
+  assert.deepEqual(hoja.candidatas, ["Primera", "Segunda"]);
 });
 
 test("elegirHoja encuentra el encabezado debajo de un título", () => {
@@ -144,38 +215,6 @@ test("elegirHoja ignora una hoja basura que aparece primero", () => {
   assert.equal(hoja.nombre, "Datos");
 });
 
-test("elegirHoja respeta el nombre explícito y lista las candidatas", () => {
-  const leido = leerLibro(
-    buffer([
-      ["Hoja2", [ENCABEZADOS, ...FILAS]],
-      ["Copia", [ENCABEZADOS, ...FILAS]],
-    ]),
-  );
-
-  const hoja = elegirHoja(leido.hojas, {
-    alias: ALIAS,
-    requeridos: REQUERIDOS,
-    nombre: "Copia",
-  });
-
-  assert.equal(hoja.nombre, "Copia");
-  assert.equal(hoja.origen, "explicita");
-  assert.deepEqual(hoja.candidatas, ["Hoja2", "Copia"]);
-});
-
-test("elegirHoja cae a detección si el nombre pedido no existe", () => {
-  const leido = leerLibro(buffer([["Datos", [ENCABEZADOS, ...FILAS]]]));
-
-  const hoja = elegirHoja(leido.hojas, {
-    alias: ALIAS,
-    requeridos: REQUERIDOS,
-    nombre: "Hoja2",
-  });
-
-  assert.equal(hoja.nombre, "Datos");
-  assert.equal(hoja.origen, "autodetectada");
-});
-
 test("elegirHoja falla con el detalle de cada hoja si ninguna cumple", () => {
   const leido = leerLibro(
     buffer([
@@ -195,16 +234,4 @@ test("elegirHoja falla con el detalle de cada hoja si ninguna cumple", () => {
       return true;
     },
   );
-});
-
-test("elegirHoja devuelve las columnas faltantes de la hoja pedida", () => {
-  const leido = leerLibro(buffer([["Parcial", [["Cód.", "Nro."], ["FEA", "97213"]]]]));
-
-  const hoja = elegirHoja(leido.hojas, {
-    alias: ALIAS,
-    requeridos: REQUERIDOS,
-    nombre: "Parcial",
-  });
-
-  assert.deepEqual(hoja.faltantes, ["cliente", "razon_social", "saldo"]);
 });

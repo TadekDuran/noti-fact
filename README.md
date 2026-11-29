@@ -31,12 +31,19 @@ El formato se detecta por el contenido del archivo, nunca por la extensión:
 Un PDF, una imagen o un archivo protegido con contraseña se rechazan con un
 mensaje explícito.
 
-**La hoja no se busca por nombre.** Se recorren todas las hojas y se elige la
-primera cuyos encabezados reconozcan todas las columnas obligatorias del
-contrato. El encabezado se busca entre las primeras 10 filas, así que una hoja
-puede traer un título, un logo o notas arriba de la tabla. El nombre de la hoja
-leída se devuelve en `hoja` y queda registrado en `lotes_carga`. El campo `hoja`
-del formulario sigue existiendo como override manual.
+**La hoja no se busca por nombre, y el nombre no influye en nada.** Se recorren
+todas las hojas y se elige la primera cuyos encabezados reconozcan todas las
+columnas obligatorias del contrato. Una hoja llamada `Hoja2` con notas no tiene
+ninguna prioridad sobre una llamada `cosas raras` con la tabla. El encabezado se
+busca entre las primeras 10 filas, así que una hoja puede traer un título, un
+logo o notas arriba de la tabla.
+
+No hay campo para forzar una hoja: si dos hojas cumplen el contrato, gana la
+primera en orden del libro —nunca "la que reconoce más columnas"— y la respuesta
+lista todas en `hojasCandidatas`. Si ninguna cumple, la respuesta es `422` con
+una línea por hoja diciendo qué columnas le faltan. El nombre de la hoja leída se
+devuelve en `hoja` y queda registrado en `lotes_carga`, solo como dato de
+auditoría.
 
 Los números y las fechas de los formatos de texto se leen con formato es-AR:
 `31.169,98` y `03/12/2026` se interpretan como corresponde, sin que la librería

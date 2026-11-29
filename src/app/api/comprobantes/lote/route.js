@@ -14,9 +14,8 @@ import { armarLote } from "@/lib/comprobantes/lote.mjs";
  * Entrada (multipart):
  *   file      → la planilla del cliente. Acepta xlsx, xlsm, xlsb, xls, ods,
  *               numbers, csv y exports HTML: el formato se detecta por contenido.
- *               La hoja también se detecta por sus encabezados, no por nombre.
+ *               La hoja también se detecta por sus encabezados, nunca por nombre.
  *   archivos  → JSON con la respuesta de /api/extract (opcional)
- *   hoja      → nombre de hoja, solo si se quiere forzar una en particular
  *
  * No persiste comprobantes: el lote se recalcula en cada corrida desde el Excel.
  * Los contactos se leen de `public.clientes`, que sí es persistente.
@@ -42,8 +41,6 @@ export async function POST(request) {
     return json({ error: "Falta el archivo en el campo 'file'" }, 400);
   }
 
-  const hoja = String(formData.get("hoja") ?? "").trim() || undefined;
-
   const crudo = formData.get("archivos");
   let archivos = [];
 
@@ -60,21 +57,8 @@ export async function POST(request) {
 
   try {
     const buffer = Buffer.from(await archivo.arrayBuffer());
-    const { hoja: hojaLeida, formato, filaEncabezado, filas, columnasFaltantes } =
-      await leerPlanilla(buffer, { hoja });
-
-    if (columnasFaltantes.length > 0) {
-      return json(
-        {
-          error: `A la hoja "${hojaLeida}" le faltan columnas obligatorias`,
-          hoja: hojaLeida,
-          formato,
-          filaEncabezado,
-          columnasFaltantes,
-        },
-        422,
-      );
-    }
+    const { hoja: hojaLeida, formato, filaEncabezado, filas, hojasCandidatas } =
+      await leerPlanilla(buffer);
 
     const { validas, rechazadas } = normalizarFilas(filas);
     const contactos = await listarContactos();
@@ -98,6 +82,7 @@ export async function POST(request) {
       hoja: hojaLeida,
       formato,
       filaEncabezado,
+      hojasCandidatas,
       filas: filas.length,
       ...lote,
     });

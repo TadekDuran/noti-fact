@@ -150,13 +150,12 @@ function completarColumnas(columnas, ancho) {
 }
 
 /**
- * Lee el Excel de contactos.
+ * Lee la planilla de contactos.
  *
- * Acepta cualquier formato soportado y elige la hoja por sus encabezados, no
- * por su nombre. `hoja` es solo un override explícito.
+ * Acepta cualquier formato soportado y elige la hoja por sus encabezados. El
+ * nombre de la hoja no participa en ninguna decisión.
  *
  * @param {Buffer|Uint8Array} buffer
- * @param {{ hoja?: string }} [opciones]
  * @returns {Promise<{
  *   hoja: string,
  *   formato: string,
@@ -166,15 +165,15 @@ function completarColumnas(columnas, ancho) {
  *   duplicados: Array<{ nro_cliente: number, cantidad: number }>,
  *   rechazados: Array<object>,
  *   advertencias: Array<object>,
+ *   hojasCandidatas: string[],
  * }>}
  */
-export async function leerContactos(buffer, { hoja } = {}) {
+export async function leerContactos(buffer) {
   const libro = leerLibro(buffer);
 
   const elegida = elegirHoja(libro.hojas, {
     alias: ALIAS,
     requeridos: CAMPOS_REQUERIDOS,
-    nombre: hoja,
   });
 
   const columnas = completarColumnas(elegida.columnas, elegida.ancho);
@@ -291,5 +290,6 @@ export async function leerContactos(buffer, { hoja } = {}) {
     duplicados,
     rechazados,
     advertencias,
+    hojasCandidatas: elegida.candidatas,
   };
 }

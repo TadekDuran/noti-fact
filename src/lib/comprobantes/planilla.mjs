@@ -248,23 +248,22 @@ export function normalizarFilas(filas = [], { filaEncabezado = 1 } = {}) {
  * Lee la planilla y devuelve las filas crudas ya mapeadas a los campos
  * canónicos. No valida: eso es `normalizarFilas`.
  *
- * Acepta cualquier formato soportado y elige la hoja por sus encabezados, no
- * por su nombre. `hoja` es solo un override explícito.
+ * Acepta cualquier formato soportado y elige la hoja por sus encabezados. El
+ * nombre de la hoja no participa: la que tenga el contrato de columnas es la
+ * que se lee.
  *
  * @param {Buffer|Uint8Array} buffer
- * @param {{ hoja?: string }} [opciones]
  * @returns {{
  *   hoja: string, formato: string, filaEncabezado: number,
- *   filas: Array<object>, columnasFaltantes: string[], hojasCandidatas: string[],
+ *   filas: Array<object>, hojasCandidatas: string[],
  * }}
  */
-export async function leerPlanilla(buffer, { hoja } = {}) {
+export async function leerPlanilla(buffer) {
   const libro = leerLibro(buffer);
 
   const elegida = elegirHoja(libro.hojas, {
     alias: ALIAS,
     requeridos: CAMPOS_REQUERIDOS,
-    nombre: hoja,
   });
 
   return {
@@ -272,7 +271,6 @@ export async function leerPlanilla(buffer, { hoja } = {}) {
     formato: libro.formato,
     filaEncabezado: elegida.fila,
     filas: leerFilas(elegida.hoja, elegida),
-    columnasFaltantes: elegida.faltantes,
     hojasCandidatas: elegida.candidatas,
   };
 }

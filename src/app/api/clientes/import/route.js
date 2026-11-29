@@ -11,8 +11,7 @@ import { guardarContactos } from "@/lib/clientes/repositorio.mjs";
  * Entrada (multipart):
  *   file → planilla de contactos. Acepta xlsx, xlsm, xlsb, xls, ods, numbers,
  *          csv y exports HTML: el formato se detecta por contenido y la hoja se
- *          elige por sus encabezados, no por nombre.
- *   hoja → nombre de hoja, solo si se quiere forzar una en particular
+ *          elige por sus encabezados, nunca por nombre.
  */
 
 function json(data, status = 200) {
@@ -35,13 +34,10 @@ export async function POST(request) {
     return json({ error: "Falta el archivo en el campo 'file'" }, 400);
   }
 
-  const hoja =
-    String(formData.get("hoja") ?? "").trim() || undefined;
-
   let resultado;
   try {
     const buffer = Buffer.from(await archivo.arrayBuffer());
-    resultado = await leerContactos(buffer, { hoja });
+    resultado = await leerContactos(buffer);
   } catch (error) {
     return json(
       {
@@ -65,6 +61,7 @@ export async function POST(request) {
       duplicados: resultado.duplicados,
       rechazados: resultado.rechazados,
       advertencias: resultado.advertencias,
+      hojasCandidatas: resultado.hojasCandidatas,
     });
   } catch (error) {
     return json(

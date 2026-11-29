@@ -186,8 +186,20 @@ test("encuentra la tabla aunque la hoja tenga otro nombre y un título arriba", 
   );
 });
 
-test("lee contactos de un CSV usando la columna formateada de teléfono", async () => {
-  const csv = [ENCABEZADOS, ...FILAS]
+test("reporta las hojas candidatas cuando más de una cumple el contrato", async () => {
+  const libro = utils.book_new();
+  utils.book_append_sheet(libro, utils.aoa_to_sheet([ENCABEZADOS, ...FILAS]), "Contactos");
+  utils.book_append_sheet(libro, utils.aoa_to_sheet([ENCABEZADOS, ...FILAS]), "Copia");
+
+  const resultado = await leerContactos(
+    write(libro, { type: "buffer", bookType: "xlsx" }),
+  );
+
+  assert.equal(resultado.hoja, "Contactos");
+  assert.deepEqual(resultado.hojasCandidatas, ["Contactos", "Copia"]);
+});
+
+test("lee contactos de un CSV usando la columna formateada de teléfono", async () => {  const csv = [ENCABEZADOS, ...FILAS]
     .map((fila) => fila.map((valor) => valor ?? "").join(";"))
     .join("\r\n");
 
