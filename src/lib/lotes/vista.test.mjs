@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { mapearLogLote } from "./vista.mjs";
+import {
+  mapearLogLote,
+  mapearPdfExtraido,
+  tipoDeComprobante,
+} from "./vista.mjs";
 
 function log(overrides = {}) {
   return {
@@ -50,4 +54,65 @@ test("un archivo o email ausente no rompe la fila", () => {
 
   assert.equal(lote.archivo, "Sin archivo");
   assert.equal(lote.usuario, "—");
+});
+
+test("tipoDeComprobante distingue factura, nota de crédito y nota de débito", () => {
+  assert.equal(tipoDeComprobante("FEA"), "Factura");
+  assert.equal(tipoDeComprobante("FEB"), "Factura");
+  assert.equal(tipoDeComprobante("FCN"), "Factura");
+  assert.equal(tipoDeComprobante("CEA"), "Nota de crédito");
+  assert.equal(tipoDeComprobante("CEB"), "Nota de crédito");
+  assert.equal(tipoDeComprobante("CNN"), "Nota de crédito");
+  assert.equal(tipoDeComprobante("NC"), "Nota de crédito");
+  assert.equal(tipoDeComprobante("DEA"), "Nota de débito");
+  assert.equal(tipoDeComprobante("ND"), "Nota de débito");
+  assert.equal(tipoDeComprobante("ANT"), "Anticipo");
+  assert.equal(tipoDeComprobante(null), "Comprobante");
+});
+
+test("mapearPdfExtraido traduce un PDF identificado de /api/extract", () => {
+  const pdf = mapearPdfExtraido({
+    original_filename: "fac_prueba_1_97213.pdf",
+    codigo: "FEA",
+    numero: 97213,
+    identidad: "FEA 97213",
+    cliente: "AUSTRAL TECH S.A.",
+    storage_path: "FEA/97213.pdf",
+    identificado: true,
+    motivo: null,
+    error: null,
+  });
+
+  assert.deepEqual(pdf, {
+    archivo: "fac_prueba_1_97213.pdf",
+    identidad: "FEA 97213",
+    tipo: "Factura",
+    cliente: "AUSTRAL TECH S.A.",
+    storagePath: "FEA/97213.pdf",
+    estado: "identificado",
+    detalle: null,
+  });
+});
+
+test("mapearPdfExtraido marca en revisión o error cuando no se identifica", () => {
+  const enRevision = mapearPdfExtraido({
+    original_filename: "raro.pdf",
+    codigo: null,
+    numero: null,
+    identificado: false,
+    motivo: "sin_identidad: no se encontró CODIGO / NRO en el PDF",
+    error: null,
+  });
+
+  assert.equal(enRevision.estado, "revision");
+  assert.match(enRevision.detalle, /sin_identidad/);
+
+  const conError = mapearPdfExtraido({
+    original_filename: "roto.pdf",
+    identificado: false,
+    error: "No se pudo leer el PDF",
+  });
+
+  assert.equal(conError.estado, "error");
+  assert.equal(conError.detalle, "No se pudo leer el PDF");
 });

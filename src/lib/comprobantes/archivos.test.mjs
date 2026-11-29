@@ -19,11 +19,15 @@ test("una planilla y dos PDFs se separan sin error", () => {
   assert.deepEqual(resultado.pdfs, [pdfA, pdfB]);
 });
 
-test("sin planilla no hay lote", () => {
-  const resultado = clasificarArchivos([archivo("FEA-97213.pdf")]);
+test("solo PDFs de comprobantes es válido para subir a /api/extract", () => {
+  const pdfA = archivo("FEA-97213.pdf");
+  const pdfB = archivo("CEA-14068.pdf");
 
+  const resultado = clasificarArchivos([pdfA, pdfB]);
+
+  assert.equal(resultado.error, null);
   assert.equal(resultado.planilla, null);
-  assert.match(resultado.error, /planilla/i);
+  assert.deepEqual(resultado.pdfs, [pdfA, pdfB]);
 });
 
 test("dos planillas se rechazan", () => {

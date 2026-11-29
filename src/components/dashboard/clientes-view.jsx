@@ -1,70 +1,333 @@
 'use client';
 
-import { formatCurrency } from './data';
+import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Mail,
+  Phone,
+  RefreshCw,
+  Search,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  CANALES_CLIENTE,
+  filtrarClientes,
+  resumirClientes,
+} from '@/lib/clientes/vista.mjs';
 import { Button } from './ui';
 
-export default function ClientesView({ clients, onGoToEntradas }) {
+function SummaryMetric({
+  label,
+  value,
+  icon: Icon,
+  tone = 'text-zinc-900 dark:text-zinc-50',
+}) {
   return (
-    <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
-        <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-          Clientes con comprobantes en el sistema
-        </span>
-        <Button variant="primary" size="sm" onClick={onGoToEntradas}>
-          Ir a Entradas
-        </Button>
+    <div className="flex items-center justify-between px-4 py-3">
+      <div>
+        <p className="text-[11px] font-medium text-zinc-500">{label}</p>
+        <p className={`mt-0.5 font-mono text-lg font-semibold ${tone}`}>
+          {value}
+        </p>
+      </div>
+      <Icon aria-hidden="true" className={`h-4 w-4 ${tone}`} />
+    </div>
+  );
+}
+
+function Estado({ children }) {
+  return (
+    <div className="px-4 py-10 text-center text-sm text-zinc-500">
+      {children}
+    </div>
+  );
+}
+
+export default function ClientesView({
+  clients = [],
+  total = 0,
+  status = 'ready',
+  error = null,
+  onRetry,
+  onGoToLotes,
+}) {
+  const [busqueda, setBusqueda] = useState('');
+  const [canal, setCanal] = useState('Todos');
+
+  const resumen = useMemo(
+    () => resumirClientes(clients, total),
+    [clients, total],
+  );
+
+  const filtrados = useMemo(
+    () => filtrarClientes(clients, { busqueda, canal }),
+    [clients, busqueda, canal],
+  );
+
+  const hayFiltroActivo = busqueda.trim() !== '' || canal !== 'Todos';
+
+  function limpiarFiltros() {
+    setBusqueda('');
+    setCanal('Todos');
+  }
+
+  return (
+    <>
+      <div className="grid grid-cols-1 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <SummaryMetric
+          label="Clientes registrados"
+          value={resumen.total}
+          icon={Users}
+        />
+        <SummaryMetric
+          label="Con correo electrónico"
+          value={resumen.conEmail}
+          icon={Mail}
+          tone="text-zinc-900 dark:text-zinc-50"
+        />
+        <SummaryMetric
+          label="Con teléfono"
+          value={resumen.conTelefono}
+          icon={Phone}
+          tone="text-zinc-900 dark:text-zinc-50"
+        />
+        <SummaryMetric
+          label="Sin medios de contacto"
+          value={resumen.sinContacto}
+          icon={AlertCircle}
+          tone={
+            resumen.sinContacto > 0
+              ? 'text-amber-600 dark:text-amber-400'
+              : 'text-emerald-600 dark:text-emerald-400'
+          }
+        />
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800">
-              <th className="px-4 py-2.5">Cliente</th>
-              <th className="px-3 py-2.5">Correo de contacto</th>
-              <th className="px-3 py-2.5">Comprobantes</th>
-              <th className="px-3 py-2.5">Pendientes</th>
-              <th className="px-4 py-2.5 text-right">Saldo acumulado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {clients.map((client) => (
-              <tr
-                key={client.clienteCodigo}
-                className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-900"
+      <div className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:items-center">
+        <div className="flex flex-1 flex-wrap items-center gap-2">
+          <div className="relative min-w-[220px] max-w-xs flex-1">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
+            />
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(event) => setBusqueda(event.target.value)}
+              placeholder="Buscar por código, razón social, correo o teléfono..."
+              aria-label="Buscar clientes"
+              className="h-8 w-full rounded-md border border-zinc-200 bg-zinc-50 pl-8 pr-7 text-[13px] text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-600"
+            />
+            {busqueda ? (
+              <button
+                type="button"
+                onClick={() => setBusqueda('')}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-50"
               >
-                <td className="px-4 py-3">
-                  <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
-                    {client.razonSocial}
-                  </p>
-                  <p className="font-mono text-[11px] text-zinc-500">
-                    Cliente #{client.clienteCodigo}
-                  </p>
-                </td>
-                <td className="px-3 py-3 font-mono text-xs text-zinc-600 dark:text-zinc-400">
-                  {client.email}
-                </td>
-                <td className="px-3 py-3 font-mono text-xs text-zinc-900 dark:text-zinc-50">
-                  {client.comprobantes.length}
-                </td>
-                <td className="px-3 py-3">
-                  {client.pendientes > 0 ? (
-                    <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                      {client.pendientes} pendiente(s)
-                    </span>
-                  ) : (
-                    <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                      Al día
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right font-mono text-[13px] text-zinc-900 dark:text-zinc-50">
-                  {formatCurrency(client.saldoTotal)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="inline-flex flex-wrap items-center rounded-md border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+            {CANALES_CLIENTE.map((opcion) => {
+              const activo = canal === opcion;
+
+              return (
+                <button
+                  key={opcion}
+                  type="button"
+                  onClick={() => setCanal(opcion)}
+                  aria-pressed={activo}
+                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    activo
+                      ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-50'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-50'
+                  }`}
+                >
+                  {opcion}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={RefreshCw}
+            onClick={onRetry}
+            disabled={status === 'loading'}
+          >
+            Actualizar
+          </Button>
+          <Button variant="primary" size="sm" onClick={onGoToLotes}>
+            Ir a Lotes y Comprobantes
+          </Button>
+        </div>
       </div>
-    </div>
+
+      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+          <div>
+            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              Directorio de contactos
+            </span>
+            <p className="mt-0.5 text-[11px] text-zinc-500">
+              Contactos de clientes usados al cruzar cada lote de comprobantes.
+            </p>
+          </div>
+          {status === 'ready' && clients.length > 0 ? (
+            <span className="font-mono text-xs text-zinc-500">
+              {filtrados.length} de {clients.length}
+            </span>
+          ) : null}
+        </div>
+
+        {status === 'loading' ? (
+          <Estado>Cargando directorio de clientes…</Estado>
+        ) : status === 'error' ? (
+          <Estado>
+            <div className="flex flex-col items-center gap-2">
+              <AlertCircle
+                aria-hidden="true"
+                className="h-5 w-5 text-amber-500"
+              />
+              <p>{error ?? 'No se pudieron cargar los clientes.'}</p>
+              <Button variant="secondary" size="sm" onClick={onRetry}>
+                Reintentar
+              </Button>
+            </div>
+          </Estado>
+        ) : clients.length === 0 ? (
+          <Estado>
+            Todavía no hay clientes cargados en la base de datos.
+          </Estado>
+        ) : filtrados.length === 0 ? (
+          <Estado>
+            <div className="flex flex-col items-center gap-2">
+              <p>Ningún cliente coincide con el filtro actual.</p>
+              {hayFiltroActivo ? (
+                <Button variant="secondary" size="sm" onClick={limpiarFiltros}>
+                  Limpiar filtros
+                </Button>
+              ) : null}
+            </div>
+          </Estado>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800">
+                    <th className="px-4 py-2.5">Código</th>
+                    <th className="px-3 py-2.5">Razón social</th>
+                    <th className="px-3 py-2.5">Correos electrónicos</th>
+                    <th className="px-3 py-2.5">Teléfonos</th>
+                    <th className="px-4 py-2.5 text-right">Canales</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtrados.map((client) => (
+                    <tr
+                      key={client.nroCliente}
+                      className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-900"
+                    >
+                      <td className="px-4 py-3 align-top">
+                        <span className="inline-flex rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
+                          {client.codigo}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-3 align-top">
+                        <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
+                          {client.razonSocial}
+                        </p>
+                      </td>
+
+                      <td className="px-3 py-3 align-top">
+                        {client.tieneEmail ? (
+                          <div className="flex flex-col items-start gap-1">
+                            {client.emails.map((email) => (
+                              <span
+                                key={email}
+                                className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-700 dark:text-zinc-300"
+                              >
+                                <Mail
+                                  aria-hidden="true"
+                                  className="h-3 w-3 shrink-0 text-zinc-400"
+                                />
+                                {email}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-zinc-400 dark:text-zinc-600">
+                            Sin correo
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3 py-3 align-top">
+                        {client.tieneTelefono ? (
+                          <div className="flex flex-col items-start gap-1">
+                            {client.telefonos.map((telefono) => (
+                              <span
+                                key={telefono}
+                                className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-700 dark:text-zinc-300"
+                              >
+                                <Phone
+                                  aria-hidden="true"
+                                  className="h-3 w-3 shrink-0 text-zinc-400"
+                                />
+                                {telefono}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-zinc-400 dark:text-zinc-600">
+                            Sin teléfono
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 text-right align-top">
+                        {client.tieneContacto ? (
+                          <div className="inline-flex flex-wrap justify-end gap-1">
+                            {client.tieneEmail ? (
+                              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                                Correo ({client.emails.length})
+                              </span>
+                            ) : null}
+                            {client.tieneTelefono ? (
+                              <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                                Teléfono ({client.telefonos.length})
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                            Sin contacto
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {total > clients.length ? (
+              <p className="border-t border-zinc-200 px-4 py-2 text-[11px] text-zinc-500 dark:border-zinc-800">
+                Mostrando los primeros {clients.length} de {total} clientes.
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
+    </>
   );
 }

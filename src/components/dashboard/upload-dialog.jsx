@@ -49,8 +49,8 @@ export default function UploadDialog({ open, onClose, onConfirm, busy = false })
     <Dialog
       open={open}
       onClose={onClose}
-      title="Carga de archivos"
-      subtitle="Cargá la planilla de comprobantes en .xlsx. Los PDFs de los comprobantes son opcionales."
+      title="Cargar lote o comprobantes"
+      subtitle="Subí la planilla de lote (.xlsx) y/o los comprobantes en PDF (facturas, notas de crédito o notas de débito)."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -90,14 +90,15 @@ export default function UploadDialog({ open, onClose, onConfirm, busy = false })
             className="mx-auto mb-2 h-7 w-7 text-zinc-400"
           />
           <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
-            Arrastrá la planilla .xlsx y, si los tenés, los PDFs acá o
+            Arrastrá la planilla .xlsx y/o los PDFs de comprobantes acá o
             seleccionalos desde tu equipo
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Solo planillas .xlsx (no CSV ni .xls). PDFs opcionales.
+            Podés subir solo PDFs (facturas, notas de crédito o notas de débito),
+            solo la planilla .xlsx, o ambos juntos.
           </p>
           <p className="mt-0.5 text-[11px] text-zinc-500">
-            Si tu planilla es .xls o .csv, guardala como .xlsx antes de subirla.
+            Para planillas solo se acepta .xlsx (no CSV ni .xls).
           </p>
 
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">

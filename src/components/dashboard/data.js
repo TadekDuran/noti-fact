@@ -114,23 +114,6 @@ export const INITIAL_ENTRIES = [
   },
 ];
 
-export const INITIAL_NOTIFICATIONS = [
-  {
-    id: 'not-1',
-    razonSocial: 'Constructora Norte SRL',
-    comprobantes: ['FA B 00000887'],
-    fecha: '21 nov 2026, 14:22',
-    destinatario: 'pagos@constructoranorte.com.ar',
-  },
-  {
-    id: 'not-2',
-    razonSocial: 'Minera Altos del Sur',
-    comprobantes: ['FA A 00000905'],
-    fecha: '20 nov 2026, 11:05',
-    destinatario: 'proveedores@mineraaltos.com',
-  },
-];
-
 export const DEFAULT_EMAIL_NOTE =
   'Adjuntamos el detalle visual actualizado de los comprobantes ingresados en nuestro sistema para su control y gestión de pago.';
 
