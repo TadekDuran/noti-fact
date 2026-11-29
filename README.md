@@ -11,9 +11,12 @@ El flujo es deliberadamente simple:
    lo cruza con los contactos de `public.clientes`.
 4. Devuelve qué se puede notificar, qué PDF falta y qué cliente no tiene contacto.
 
-Los comprobantes **no se persisten**: la planilla es una foto del momento. Solo
-se guardan los contactos de los clientes y los PDFs en Storage. Así el cliente
-no tiene que avisar cuándo una factura se salda: vuelve a exportar la planilla.
+Cada corrida persiste una **foto de entradas** en `public.entradas` (una fila
+por comprobante y por lote) y su log en `public.lotes_carga`. El listado de
+entradas devuelve por defecto solo el último lote; los lotes anteriores quedan
+disponibles por id. Cada carga es una foto independiente: sus entradas arrancan
+en `pendiente`, aunque el comprobante ya se haya notificado antes, para poder
+volver a notificar si sigue pendiente de pago.
 
 ## Formatos de planilla aceptados
 
@@ -48,6 +51,24 @@ auditoría.
 Los números y las fechas de los formatos de texto se leen con formato es-AR:
 `31.169,98` y `03/12/2026` se interpretan como corresponde, sin que la librería
 adivine a la manera en-US.
+
+## Entradas por lote
+
+`public.entradas` guarda la foto de cada lote de carga:
+
+- `lote_id` → `lotes_carga(id)`.
+- `nro_cliente`, `razon_social`, `fecha`, `codigo`, `numero`, `letra`,
+  `fecha_vencimiento`.
+- `estado`: `pendiente` o `notificado`.
+- `pdf_path` y `pdf_cargado`: el PDF vive en Storage; `pdf_cargado` se deriva
+  del path. Si el lote no trae el PDF, se hereda el último path conocido del
+  mismo `(codigo, numero)`.
+- Sin columnas de saldo ni total.
+
+Cada lote es una foto independiente: no hay upsert global y sus entradas
+arrancan en `pendiente`. El contador de pendientes por cliente se calcula sobre
+la foto consultada (por defecto la última) agrupando por `nro_cliente`; no se
+almacena.
 
 ## Stack
 
@@ -98,14 +119,26 @@ Copiar `.env.example` a `.env.local` y completar:
   borrada. `404` si no existe. Para quitar un email o un teléfono puntual se
   usa `PATCH` con `null`; el `DELETE` es para el cliente entero.
 - `GET /api/lotes` — historial paginado de corridas del lote de carga.
+- `GET /api/entradas` — foto de entradas del último lote. Acepta `lote` (id o
+  `ultimo`, default) y devuelve `{ lote, total, entradas }`. Cada entrada trae
+  `id`, `nro_cliente`, `razon_social`, `email`, `telefonos`, `fecha`, `codigo`,
+  `numero`, `letra`, `fecha_vencimiento`, `lote_id`, `estado`, `pdf_cargado`,
+  `pdf_path`, `notificado_at` y `created_at`. Sin saldos ni totales.
+- `GET /api/entradas/resumen` — contador por cliente sobre la foto consultada
+  (`lote` opcional). Devuelve `{ lote, total, pendientes, notificadas,
+  porCliente }`; `porCliente` trae `nro_cliente`, `razon_social`, `email`,
+  `telefonos`, `entradas`, `pendientes` y `notificadas`.
+- `PATCH /api/entradas` — cambia el estado de una lista de entradas. Cuerpo
+  `{ ids: number[], estado: "pendiente" | "notificado" }`; responde
+  `{ actualizadas }`. No envía nada: el envío real todavía no existe.
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
 - `POST /api/clientes/import` — importa la planilla de contactos a
   `public.clientes`. Acepta cualquier formato de la tabla de arriba y detecta la
   hoja por sus encabezados.
 - `POST /api/comprobantes/lote` — cruza la planilla de comprobantes con los PDFs
-  y los contactos persistidos. Cada corrida deja un registro en
-  `public.lotes_carga`. Acepta cualquier formato y detecta la hoja por sus
-  encabezados.
+  y los contactos, persiste la foto en `public.entradas` y el log en
+  `public.lotes_carga` de forma atómica, y devuelve el lote con `loteId`. Acepta
+  cualquier formato y detecta la hoja por sus encabezados.
 
 Ambas rutas devuelven `hoja` (la que se leyó), `formato` (el detectado) y
 `filaEncabezado` (dónde estaba la fila de títulos). Si ninguna hoja cumple el

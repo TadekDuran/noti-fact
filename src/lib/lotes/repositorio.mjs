@@ -6,22 +6,12 @@ import { pedir } from "../supabase/rest.mjs";
 /**
  * Historial de corridas del lote de carga.
  *
- * Se guarda el resumen, no los paquetes: el lote se recalcula desde el Excel y
- * los datos personales no se duplican en otra tabla.
+ * El alta la hace `registrar_lote` en `lib/entradas/repositorio.mjs`, que
+ * inserta el log y sus entradas en una transacción. Acá solo se lee.
  */
 
 const TABLA = "lotes_carga";
 const CAMPOS = "id,actor_email,archivo,hoja,resumen,created_at";
-
-export async function guardarLogLote({ actorEmail, archivo, hoja, resumen }) {
-  await pedir(TABLA, {
-    method: "POST",
-    headers: { Prefer: "return=minimal" },
-    body: JSON.stringify([
-      { actor_email: actorEmail, archivo, hoja, resumen },
-    ]),
-  });
-}
 
 export async function listarLogs({
   limite = LIMITE_POR_DEFECTO,

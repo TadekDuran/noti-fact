@@ -1,6 +1,6 @@
 import { getAdminSession } from "@/lib/require-admin";
 import { listarContactos } from "@/lib/clientes/repositorio.mjs";
-import { guardarLogLote } from "@/lib/lotes/repositorio.mjs";
+import { registrarLote } from "@/lib/entradas/repositorio.mjs";
 import { leerPlanilla, normalizarFilas } from "@/lib/comprobantes/planilla.mjs";
 import { armarLote } from "@/lib/comprobantes/lote.mjs";
 
@@ -17,8 +17,9 @@ import { armarLote } from "@/lib/comprobantes/lote.mjs";
  *               La hoja también se detecta por sus encabezados, nunca por nombre.
  *   archivos  → JSON con la respuesta de /api/extract (opcional)
  *
- * No persiste comprobantes: el lote se recalcula en cada corrida desde el Excel.
- * Los contactos se leen de `public.clientes`, que sí es persistente.
+ * Persiste la foto de entradas del lote en `public.entradas` y el log de la
+ * corrida en `public.lotes_carga`, de forma atómica con `registrar_lote`.
+ * Los contactos se leen de `public.clientes`.
  */
 
 function json(data, status = 200) {
@@ -65,17 +66,13 @@ export async function POST(request) {
     const lote = armarLote({ validas, rechazadas, archivos, contactos });
     const nombreArchivo = archivo.name || "comprobantes.xlsx";
 
-    try {
-      await guardarLogLote({
-        actorEmail: session.user.email,
-        archivo: nombreArchivo,
-        hoja: hojaLeida,
-        resumen: lote.resumen,
-      });
-    } catch (error) {
-      // El log es auditoría: si falla, no se pierde el resultado del lote.
-      console.error("No se pudo registrar el log del lote", error);
-    }
+    const loteId = await registrarLote({
+      actorEmail: session.user.email,
+      archivo: nombreArchivo,
+      hoja: hojaLeida,
+      resumen: { ...lote.resumen, entradas: lote.entradas.length },
+      entradas: lote.entradas,
+    });
 
     return json({
       archivo: nombreArchivo,
@@ -84,6 +81,7 @@ export async function POST(request) {
       filaEncabezado,
       hojasCandidatas,
       filas: filas.length,
+      loteId,
       ...lote,
     });
   } catch (error) {
