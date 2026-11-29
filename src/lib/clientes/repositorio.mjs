@@ -93,6 +93,50 @@ export async function actualizarCliente(nroCliente, cambios) {
 }
 
 /**
+ * Alta para `POST /api/clientes`.
+ *
+ * Inserta una fila nueva. No es un upsert: el alta nunca pisa datos existentes,
+ * para eso está `PATCH`. El route controla el duplicado antes de llamar.
+ * Devuelve la fila creada.
+ */
+export async function crearCliente(nuevo) {
+  const respuesta = await pedir(`${TABLA}?select=${CAMPOS}`, {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify([
+      {
+        nro_cliente: nuevo.nro_cliente,
+        razon_social: nuevo.razon_social,
+        emails: nuevo.emails,
+        telefonos: nuevo.telefonos,
+      },
+    ]),
+  });
+
+  const filas = await respuesta.json();
+  return filas?.[0] ?? null;
+}
+
+/**
+ * Borrado duro para `DELETE /api/clientes/[nroCliente]`.
+ *
+ * Devuelve la fila que se borró, o `null` si el código no existía. No hay FKs
+ * que arrastrar: `lotes_carga` guarda el resumen, no referencia clientes.
+ */
+export async function borrarCliente(nroCliente) {
+  const respuesta = await pedir(
+    `${TABLA}?nro_cliente=eq.${encodeURIComponent(nroCliente)}&select=${CAMPOS}`,
+    {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    },
+  );
+
+  const filas = await respuesta.json();
+  return filas?.[0] ?? null;
+}
+
+/**
  * Upsert por `nro_cliente` con listas aditivas.
  *
  * El Excel de contactos puede llegar incompleto: un campo vacío no debe borrar

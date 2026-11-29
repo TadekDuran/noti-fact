@@ -1,11 +1,7 @@
 import { getAdminSession } from "@/lib/require-admin";
 import { listarContactos } from "@/lib/clientes/repositorio.mjs";
 import { guardarLogLote } from "@/lib/lotes/repositorio.mjs";
-import {
-  HOJA_POR_DEFECTO,
-  leerPlanilla,
-  normalizarFilas,
-} from "@/lib/comprobantes/planilla.mjs";
+import { leerPlanilla, normalizarFilas } from "@/lib/comprobantes/planilla.mjs";
 import { armarLote } from "@/lib/comprobantes/lote.mjs";
 
 /**
@@ -16,9 +12,10 @@ import { armarLote } from "@/lib/comprobantes/lote.mjs";
  * adjunto va con cada uno.
  *
  * Entrada (multipart):
- *   file      → el Excel del cliente (hoja "Hoja2" por defecto)
+ *   file      → la planilla del cliente. Acepta xlsx, xlsm, xlsb, xls, ods,
+ *               numbers, csv y exports HTML: el formato se detecta por contenido.
+ *               La hoja también se detecta por sus encabezados, nunca por nombre.
  *   archivos  → JSON con la respuesta de /api/extract (opcional)
- *   hoja      → nombre de hoja, si no es la de siempre
  *
  * No persiste comprobantes: el lote se recalcula en cada corrida desde el Excel.
  * Los contactos se leen de `public.clientes`, que sí es persistente.
@@ -44,8 +41,6 @@ export async function POST(request) {
     return json({ error: "Falta el archivo en el campo 'file'" }, 400);
   }
 
-  const hoja = String(formData.get("hoja") ?? HOJA_POR_DEFECTO).trim() || HOJA_POR_DEFECTO;
-
   const crudo = formData.get("archivos");
   let archivos = [];
 
@@ -62,17 +57,8 @@ export async function POST(request) {
 
   try {
     const buffer = Buffer.from(await archivo.arrayBuffer());
-    const { hoja: hojaLeida, filas, columnasFaltantes } = await leerPlanilla(buffer, { hoja });
-
-    if (columnasFaltantes.length > 0) {
-      return json(
-        {
-          error: `A la hoja "${hojaLeida}" le faltan columnas obligatorias`,
-          columnasFaltantes,
-        },
-        422,
-      );
-    }
+    const { hoja: hojaLeida, formato, filaEncabezado, filas, hojasCandidatas } =
+      await leerPlanilla(buffer);
 
     const { validas, rechazadas } = normalizarFilas(filas);
     const contactos = await listarContactos();
@@ -94,10 +80,19 @@ export async function POST(request) {
     return json({
       archivo: nombreArchivo,
       hoja: hojaLeida,
+      formato,
+      filaEncabezado,
+      hojasCandidatas,
       filas: filas.length,
       ...lote,
     });
   } catch (error) {
-    return json({ error: error?.message ?? "Error inesperado procesando el archivo" }, 500);
+    return json(
+      {
+        error: error?.message ?? "Error inesperado procesando el archivo",
+        detalle: error?.detalle ?? null,
+      },
+      error?.status ?? 500,
+    );
   }
 }

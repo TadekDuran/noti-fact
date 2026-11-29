@@ -1,23 +1,21 @@
 /**
  * Lectura y normalización del export de comprobantes del cliente.
  *
- * El archivo llega del sistema que ya usa el cliente, así que no controlamos su
- * forma: solo el contrato de columnas que necesitamos. Todo lo que no encaja se
- * rechaza con un motivo explícito, nunca se adivina.
+ * El archivo llega del sistema que ya usa el cliente, así que no controlamos ni
+ * su formato ni el nombre de la hoja: solo el contrato de columnas que
+ * necesitamos. El formato se detecta por contenido y la hoja por sus
+ * encabezados (ver `../excel.mjs`). Todo lo que no encaja se rechaza con un
+ * motivo explícito, nunca se adivina.
  */
 
-import ExcelJS from "exceljs";
-
-import { normalizarEncabezado, texto, valorDeCelda } from "../excel.mjs";
+import { elegirHoja, leerFilas, leerLibro, texto } from "../excel.mjs";
 import { codigoConocido, esNotaCredito, normalizarNumero } from "./identity.mjs";
 import { evaluarNotificabilidad } from "./reglas.mjs";
-
-/** Hoja del export con los datos crudos y normalizados. */
-export const HOJA_POR_DEFECTO = "Hoja2";
 
 /**
  * Alias aceptados por campo, ya normalizados (minúsculas, sin acentos, sin
  * puntuación). El encabezado real del cliente es `Cód.`, `F. Venci.`, etc.
+ * También deciden qué hoja se lee: ver `elegirHoja`.
  */
 const ALIAS = {
   codigo: ["cod", "codigo"],
@@ -218,7 +216,7 @@ function normalizarFila(fila) {
  *   - `validas` con `notificable: false`: la fila es correcta y se guarda, pero
  *     no genera envío.
  */
-export function normalizarFilas(filas = []) {
+export function normalizarFilas(filas = [], { filaEncabezado = 1 } = {}) {
   const validas = [];
   const rechazadas = [];
 
@@ -227,7 +225,9 @@ export function normalizarFilas(filas = []) {
 
     if (resultado.error) {
       rechazadas.push({
-        fila: indice + 2, // +1 por el encabezado, +1 porque el índice arranca en 0
+        // `_fila` es la fila real de la planilla: el encabezado puede no estar
+        // en la fila 1 y las filas vacías no se cuentan.
+        fila: fila._fila ?? filaEncabezado + 1 + indice,
         motivo: resultado.error,
         codigo: texto(fila.codigo),
         numero: texto(fila.numero),
@@ -247,48 +247,30 @@ export function normalizarFilas(filas = []) {
 /**
  * Lee la planilla y devuelve las filas crudas ya mapeadas a los campos
  * canónicos. No valida: eso es `normalizarFilas`.
+ *
+ * Acepta cualquier formato soportado y elige la hoja por sus encabezados. El
+ * nombre de la hoja no participa: la que tenga el contrato de columnas es la
+ * que se lee.
+ *
+ * @param {Buffer|Uint8Array} buffer
+ * @returns {{
+ *   hoja: string, formato: string, filaEncabezado: number,
+ *   filas: Array<object>, hojasCandidatas: string[],
+ * }}
  */
-export async function leerPlanilla(buffer, { hoja = HOJA_POR_DEFECTO } = {}) {
-  const libro = new ExcelJS.Workbook();
-  await libro.xlsx.load(Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer));
+export async function leerPlanilla(buffer) {
+  const libro = leerLibro(buffer);
 
-  const worksheet = libro.getWorksheet(hoja);
-  if (!worksheet) {
-    const disponibles = libro.worksheets.map((w) => w.name).join(", ");
-    throw new Error(`La planilla no tiene la hoja "${hoja}". Hojas disponibles: ${disponibles}`);
-  }
-
-  const encabezados = [];
-  worksheet.getRow(1).eachCell({ includeEmpty: true }, (celda, columna) => {
-    encabezados[columna] = normalizarEncabezado(valorDeCelda(celda));
+  const elegida = elegirHoja(libro.hojas, {
+    alias: ALIAS,
+    requeridos: CAMPOS_REQUERIDOS,
   });
 
-  const columnas = {};
-  for (const [campo, alias] of Object.entries(ALIAS)) {
-    for (let columna = 1; columna < encabezados.length; columna++) {
-      if (encabezados[columna] && alias.includes(encabezados[columna])) {
-        columnas[campo] = columna;
-        break;
-      }
-    }
-  }
-
-  const columnasFaltantes = CAMPOS_REQUERIDOS.filter((campo) => !columnas[campo]);
-
-  const filas = [];
-  worksheet.eachRow({ includeEmpty: false }, (row, numeroFila) => {
-    if (numeroFila === 1) return;
-
-    const fila = {};
-    for (const [campo, columna] of Object.entries(columnas)) {
-      fila[campo] = valorDeCelda(row.getCell(columna));
-    }
-
-    const tieneDatos = Object.values(fila).some(
-      (valor) => valor !== null && valor !== undefined && String(valor).trim() !== "",
-    );
-    if (tieneDatos) filas.push(fila);
-  });
-
-  return { hoja: worksheet.name, filas, columnasFaltantes };
+  return {
+    hoja: elegida.nombre,
+    formato: libro.formato,
+    filaEncabezado: elegida.fila,
+    filas: leerFilas(elegida.hoja, elegida),
+    hojasCandidatas: elegida.candidatas,
+  };
 }

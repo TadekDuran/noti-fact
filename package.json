@@ -7,10 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/comprobantes src/lib/clientes src/lib/lotes"
+    "test": "node --test src/lib"
   },
   "dependencies": {
-    "exceljs": "^4.4.0",
+    "@e965/xlsx": "^0.20.3",
     "lucide-react": "^1.83.0",
     "next": "16.4.6",
     "next-auth": "^5.0.0-beta.32",

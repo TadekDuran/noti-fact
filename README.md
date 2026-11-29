@@ -4,15 +4,50 @@ Notifica a los clientes de un estudio contable los comprobantes pendientes.
 
 El flujo es deliberadamente simple:
 
-1. Se sube el Excel de comprobantes pendientes (export `Hoja2`, solo `.xlsx`).
+1. Se sube la planilla de comprobantes pendientes (el export del sistema del
+   cliente, en el formato que sea).
 2. Se suben los PDFs de esos comprobantes.
 3. El sistema cruza ambos por `(código, número)`, arma un paquete por cliente y
    lo cruza con los contactos de `public.clientes`.
 4. Devuelve qué se puede notificar, qué PDF falta y qué cliente no tiene contacto.
 
-Los comprobantes **no se persisten**: el Excel es una foto del momento. Solo se
-guardan los contactos de los clientes y los PDFs en Storage. Así el cliente no
-tiene que avisar cuándo una factura se salda: vuelve a exportar el Excel.
+Los comprobantes **no se persisten**: la planilla es una foto del momento. Solo
+se guardan los contactos de los clientes y los PDFs en Storage. Así el cliente
+no tiene que avisar cuándo una factura se salda: vuelve a exportar la planilla.
+
+## Formatos de planilla aceptados
+
+El formato se detecta por el contenido del archivo, nunca por la extensión:
+
+| Familia | Formatos |
+| --- | --- |
+| Excel moderno | `.xlsx`, `.xlsm`, `.xlsb` |
+| Excel 97-2004 y anteriores | `.xls` (BIFF2 a BIFF8) |
+| LibreOffice / OpenOffice | `.ods`, `.fods` |
+| Texto plano | `.csv`, `.tsv`, `.txt` |
+| Apple Numbers | `.numbers` |
+| Exports HTML disfrazados de Excel | tablas HTML con extensión `.xls` |
+
+Un PDF, una imagen o un archivo protegido con contraseña se rechazan con un
+mensaje explícito.
+
+**La hoja no se busca por nombre, y el nombre no influye en nada.** Se recorren
+todas las hojas y se elige la primera cuyos encabezados reconozcan todas las
+columnas obligatorias del contrato. Una hoja llamada `Hoja2` con notas no tiene
+ninguna prioridad sobre una llamada `cosas raras` con la tabla. El encabezado se
+busca entre las primeras 10 filas, así que una hoja puede traer un título, un
+logo o notas arriba de la tabla.
+
+No hay campo para forzar una hoja: si dos hojas cumplen el contrato, gana la
+primera en orden del libro —nunca "la que reconoce más columnas"— y la respuesta
+lista todas en `hojasCandidatas`. Si ninguna cumple, la respuesta es `422` con
+una línea por hoja diciendo qué columnas le faltan. El nombre de la hoja leída se
+devuelve en `hoja` y queda registrado en `lotes_carga`, solo como dato de
+auditoría.
+
+Los números y las fechas de los formatos de texto se leen con formato es-AR:
+`31.169,98` y `03/12/2026` se interpretan como corresponde, sin que la librería
+adivine a la manera en-US.
 
 ## Stack
 
@@ -51,18 +86,36 @@ Copiar `.env.example` a `.env.local` y completar:
 - `GET /api/clientes` — listado paginado de contactos. Acepta `q` (busca por
   razón social y, si es numérico, por número de cliente), `limit` (1-200,
   default 50) y `offset`. Devuelve `{ total, limit, offset, clientes }`.
+- `POST /api/clientes` — alta individual sin planilla. Cuerpo
+  `{ nro_cliente, razon_social?, emails?, telefonos? }`; responde `201` con el
+  cliente y `409` si ese número ya existe. El alta no pisa datos: editar es
+  `PATCH`. Alcanza con un dato además del número (razón social, email o
+  teléfono).
 - `GET /api/clientes/[nroCliente]` — detalle de un cliente. `404` si no existe.
 - `PATCH /api/clientes/[nroCliente]` — edición parcial de `razon_social`,
   `emails` y `telefonos`. Un campo ausente no se toca; `null` limpia la lista.
+- `DELETE /api/clientes/[nroCliente]` — borra el cliente y devuelve la fila
+  borrada. `404` si no existe. Para quitar un email o un teléfono puntual se
+  usa `PATCH` con `null`; el `DELETE` es para el cliente entero.
 - `GET /api/lotes` — historial paginado de corridas del lote de carga.
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
-- `POST /api/clientes/import` — importa el Excel de contactos a `public.clientes`.
-- `POST /api/comprobantes/lote` — cruza el Excel de comprobantes con los PDFs y
-  los contactos persistidos. Cada corrida deja un registro en `public.lotes_carga`.
+- `POST /api/clientes/import` — importa la planilla de contactos a
+  `public.clientes`. Acepta cualquier formato de la tabla de arriba y detecta la
+  hoja por sus encabezados.
+- `POST /api/comprobantes/lote` — cruza la planilla de comprobantes con los PDFs
+  y los contactos persistidos. Cada corrida deja un registro en
+  `public.lotes_carga`. Acepta cualquier formato y detecta la hoja por sus
+  encabezados.
+
+Ambas rutas devuelven `hoja` (la que se leyó), `formato` (el detectado) y
+`filaEncabezado` (dónde estaba la fila de títulos). Si ninguna hoja cumple el
+contrato de columnas, responden `422` con `detalle`: una línea por hoja con las
+columnas que le faltan.
 
 Los contactos se guardan como listas (`emails`, `telefonos`); el primero es el
-principal. El import es aditivo: suma contactos, nunca borra. Para borrar uno,
-se usa `PATCH`.
+principal. El import es aditivo: suma contactos, nunca borra. Para quitar un
+contacto puntual se usa `PATCH` con `null`; para dar de baja al cliente entero,
+`DELETE`.
 
 Todas las rutas exigen sesión de admin. El envío de notificaciones todavía no
 está implementado.
