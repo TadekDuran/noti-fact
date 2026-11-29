@@ -177,6 +177,10 @@ function normalizarFila(fila) {
   const clienteCodigo = texto(fila.cliente);
   if (!clienteCodigo) return { error: "cliente_vacio" };
 
+  // `nro_cliente` es integer en `public.clientes` y en `public.entradas`: un
+  // código no numérico no se puede persistir y rompería la carga del lote.
+  if (!/^\d+$/.test(clienteCodigo)) return { error: "cliente_invalido" };
+
   const fechaAnulacion = parsearFecha(fila.anulacion);
   const { notificable, motivo } = evaluarNotificabilidad({
     estado,

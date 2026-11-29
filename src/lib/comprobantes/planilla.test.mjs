@@ -123,6 +123,14 @@ test("las filas malformadas se rechazan con un motivo, sin abortar el resto", ()
   ]);
 });
 
+test("un nro de cliente no numérico se rechaza con cliente_invalido", () => {
+  const { validas, rechazadas } = normalizarFilas([fila({ cliente: "ABC-1" })]);
+
+  assert.equal(validas.length, 0);
+  assert.equal(rechazadas.length, 1);
+  assert.equal(rechazadas[0].motivo, "cliente_invalido");
+});
+
 test("parsearImporte acepta números y los dos formatos de miles", () => {
   assert.equal(parsearImporte(31169.98), 31169.98);
   assert.equal(parsearImporte("31.169,98"), 31169.98);

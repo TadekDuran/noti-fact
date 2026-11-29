@@ -152,6 +152,60 @@ test("un archivo sin identidad se reporta aparte", () => {
   assert.equal(lote.archivosSinIdentificar[0].motivo, "sin_identidad");
 });
 
+test("expone las entradas planas que se persisten por lote", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ codigo: "FEA", numero: 1, saldo: 100 }),
+      comprobante({ codigo: "CEA", numero: 2, saldo: -30, es_nota_credito: true }),
+    ],
+    archivos: [archivo({ codigo: "FEA", numero: 1, storage_path: "FEA/1.pdf" })],
+  });
+
+  assert.equal(lote.resumen.entradas, 2);
+  assert.deepEqual(lote.entradas, [
+    {
+      nro_cliente: 10001,
+      razon_social: "AUSTRAL TECH S.A.",
+      fecha: "2026-11-20",
+      codigo: "FEA",
+      numero: 1,
+      letra: "A",
+      fecha_vencimiento: "2026-12-20",
+      pdf_path: "FEA/1.pdf",
+    },
+    {
+      nro_cliente: 10001,
+      razon_social: "AUSTRAL TECH S.A.",
+      fecha: "2026-11-20",
+      codigo: "CEA",
+      numero: 2,
+      letra: "A",
+      fecha_vencimiento: "2026-12-20",
+      pdf_path: null,
+    },
+  ]);
+  assert.equal("saldo" in lote.entradas[0], false);
+  assert.equal("total" in lote.entradas[0], false);
+});
+
+test("las entradas planas excluyen no notificables y duplicadas", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ numero: 1 }),
+      comprobante({
+        numero: 2,
+        saldo: 0,
+        notificable: false,
+        motivo_no_notificable: "saldo_cero",
+      }),
+      comprobante({ numero: 1, saldo: 999 }),
+    ],
+  });
+
+  assert.equal(lote.entradas.length, 0);
+  assert.equal(lote.resumen.entradas, 0);
+});
+
 test("un comprobante no notificable no entra en el paquete", () => {
   const lote = armarLote({
     validas: [

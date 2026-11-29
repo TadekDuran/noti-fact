@@ -214,7 +214,24 @@ export function armarLote({
     })
     .sort((a, b) => String(a.cliente_codigo).localeCompare(String(b.cliente_codigo), "es"));
 
-  // --- 5. Contactos ---------------------------------------------------------
+  // --- 5. Entradas planas para persistir por lote ----------------------------
+
+  // Solo lo que se guarda en `public.entradas`: identificación, estado inicial
+  // y PDF. Sin saldos ni totales: el cliente pidió dejar los importes afuera.
+  const entradas = paquetes.flatMap((paquete) =>
+    paquete.comprobantes.map((comprobante) => ({
+      nro_cliente: Number(paquete.cliente_codigo),
+      razon_social: paquete.razon_social,
+      fecha: comprobante.fecha,
+      codigo: comprobante.codigo,
+      numero: comprobante.numero,
+      letra: comprobante.letra,
+      fecha_vencimiento: comprobante.fecha_vencimiento,
+      pdf_path: comprobante.pdf,
+    })),
+  );
+
+  // --- 6. Contactos ---------------------------------------------------------
 
   const sinContacto = paquetes
     .filter((paquete) => !paquete.tieneContacto)
@@ -236,7 +253,7 @@ export function armarLote({
     }))
     .sort((a, b) => a.nro_cliente - b.nro_cliente);
 
-  // --- 6. Archivos que no cruzan con la planilla ----------------------------
+  // --- 7. Archivos que no cruzan con la planilla ----------------------------
 
   const identidadesPlanilla = new Set(
     unicas.map((comprobante) => clave(comprobante.codigo, comprobante.numero)),
@@ -257,11 +274,12 @@ export function armarLote({
     });
   }
 
-  // --- 7. Resumen -----------------------------------------------------------
+  // --- 8. Resumen -----------------------------------------------------------
 
   return {
     resumen: {
       comprobantes: unicas.length,
+      entradas: entradas.length,
       clientes: paquetes.length,
       notificables: notificables.length,
       noNotificables: noNotificables.length,
@@ -279,6 +297,7 @@ export function armarLote({
       contactosSinComprobante: contactosSinComprobante.length,
     },
     paquetes,
+    entradas,
     sinContacto,
     contactosSinComprobante,
     sinPdf,
