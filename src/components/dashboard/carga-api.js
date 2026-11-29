@@ -93,3 +93,39 @@ export async function listarLotes({ limit = 50, offset = 0 } = {}) {
     logs: Array.isArray(cuerpo?.logs) ? cuerpo.logs : [],
   };
 }
+
+/**
+ * Directorio paginado de clientes desde `GET /api/clientes`.
+ *
+ * `clientes` viene tal cual de `public.clientes`; el mapeo, resumen y filtrado
+ * para la vista viven en `@/lib/clientes/vista.mjs`.
+ */
+export async function listarClientes({
+  q = null,
+  limit = 200,
+  offset = 0,
+} = {}) {
+  const parametros = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+
+  if (q && String(q).trim() !== '') {
+    parametros.set('q', String(q).trim());
+  }
+
+  const respuesta = await fetch(`/api/clientes?${parametros}`);
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ??
+        `No se pudieron cargar los clientes (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    total: cuerpo?.total ?? 0,
+    clientes: Array.isArray(cuerpo?.clientes) ? cuerpo.clientes : [],
+  };
+}

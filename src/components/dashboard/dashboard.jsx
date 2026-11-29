@@ -1,32 +1,26 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, Send, UploadCloud, Users } from 'lucide-react';
-import {
-  INITIAL_ENTRIES,
-  INITIAL_NOTIFICATIONS,
-  formatComprobante,
-  groupByCliente,
-} from './data';
+import { useCallback, useEffect, useState } from 'react';
+import { UploadCloud, Users } from 'lucide-react';
 import { clasificarArchivos } from '@/lib/comprobantes/archivos.mjs';
-import { mapearLogLote } from '@/lib/lotes/vista.mjs';
-import { extraerPdfs, listarLotes, procesarLote } from './carga-api';
+import { mapearCliente } from '@/lib/clientes/vista.mjs';
+import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
+import {
+  extraerPdfs,
+  listarClientes,
+  listarLotes,
+  procesarLote,
+} from './carga-api';
 import Sidebar from './sidebar';
 import Topbar from './topbar';
-import EntradasView from './entradas-view';
 import ClientesView from './clientes-view';
 import LotesView from './lotes-view';
-import NotificacionesView from './notificaciones-view';
 import UploadDialog from './upload-dialog';
-import NotifyDialog from './notify-dialog';
-import DetailDialog from './detail-dialog';
 import { Toast } from './ui';
 
 const MODULE_TITLES = {
-  entradas: 'Todas las entradas ingresadas al sistema',
   clientes: 'Directorio de clientes',
-  lotes: 'Lotes de carga importados',
-  notificaciones: 'Historial de notificaciones enviadas',
+  lotes: 'Lotes de carga y comprobantes',
 };
 
 const DATE_TIME_FORMAT = new Intl.DateTimeFormat('es-AR', {
@@ -51,27 +45,27 @@ function aLotes(logs) {
   }));
 }
 
+function aClientes(filas) {
+  return filas.map((fila) => mapearCliente(fila));
+}
+
 export default function Dashboard({ user }) {
-  const [activeModule, setActiveModule] = useState('entradas');
+  const [activeModule, setActiveModule] = useState('clientes');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  const [entries, setEntries] = useState(INITIAL_ENTRIES);
+  const [clients, setClients] = useState([]);
+  const [clientsTotal, setClientsTotal] = useState(0);
+  const [clientsStatus, setClientsStatus] = useState('loading');
+  const [clientsError, setClientsError] = useState(null);
+
   const [batches, setBatches] = useState([]);
   const [batchesTotal, setBatchesTotal] = useState(0);
   const [batchesStatus, setBatchesStatus] = useState('loading');
   const [batchesError, setBatchesError] = useState(null);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('Todos');
-  const [selectedIds, setSelectedIds] = useState([]);
-  const [rowMenu, setRowMenu] = useState(null);
-  const [detailEntry, setDetailEntry] = useState(null);
+  const [extractedPdfs, setExtractedPdfs] = useState([]);
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [notifyOpen, setNotifyOpen] = useState(false);
-  const [notifyTargetIds, setNotifyTargetIds] = useState([]);
 
   const [toast, setToast] = useState(null);
 
@@ -118,160 +112,59 @@ export default function Dashboard({ user }) {
     cargarLotes();
   }
 
+  const cargarClientes = useCallback(async () => {
+    try {
+      const { total, clientes } = await listarClientes({ limit: 200 });
+      setClientsTotal(total);
+      setClients(aClientes(clientes));
+      setClientsError(null);
+      setClientsStatus('ready');
+    } catch (falla) {
+      setClientsError(falla?.message ?? 'No se pudieron cargar los clientes.');
+      setClientsStatus('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    let vigente = true;
+
+    listarClientes({ limit: 200 })
+      .then(({ total, clientes }) => {
+        if (!vigente) return;
+
+        setClientsTotal(total);
+        setClients(aClientes(clientes));
+        setClientsError(null);
+        setClientsStatus('ready');
+      })
+      .catch((falla) => {
+        if (!vigente) return;
+
+        setClientsError(
+          falla?.message ?? 'No se pudieron cargar los clientes.',
+        );
+        setClientsStatus('error');
+      });
+
+    return () => {
+      vigente = false;
+    };
+  }, []);
+
+  function reintentarClientes() {
+    setClientsStatus('loading');
+    setClientsError(null);
+    cargarClientes();
+  }
+
   useEffect(() => {
     if (!toast) return undefined;
     const timer = setTimeout(() => setToast(null), 3400);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    function closeRowMenu() {
-      setRowMenu(null);
-    }
-
-    window.addEventListener('click', closeRowMenu);
-    return () => window.removeEventListener('click', closeRowMenu);
-  }, []);
-
-  const filteredEntries = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    return entries.filter((entry) => {
-      const matchesStatus =
-        statusFilter === 'Todos' || entry.estado === statusFilter;
-
-      const matchesQuery =
-        !query ||
-        entry.razonSocial.toLowerCase().includes(query) ||
-        entry.email.toLowerCase().includes(query) ||
-        formatComprobante(entry).toLowerCase().includes(query) ||
-        String(entry.numero).includes(query) ||
-        entry.loteId.toLowerCase().includes(query);
-
-      return matchesStatus && matchesQuery;
-    });
-  }, [entries, searchQuery, statusFilter]);
-
-  const stats = useMemo(
-    () => ({
-      total: entries.length,
-      pendientes: entries.filter((entry) => entry.estado === 'Pendiente').length,
-      notificados: entries.filter((entry) => entry.estado === 'Notificado')
-        .length,
-    }),
-    [entries],
-  );
-
-  const clients = useMemo(() => groupByCliente(entries), [entries]);
-
-  const notifyTargets = useMemo(
-    () => entries.filter((entry) => notifyTargetIds.includes(entry.id)),
-    [entries, notifyTargetIds],
-  );
-
-  const allVisibleSelected =
-    filteredEntries.length > 0 &&
-    filteredEntries.every((entry) => selectedIds.includes(entry.id));
-
   function showToast(message, tone = 'positive') {
     setToast({ message, tone });
-  }
-
-  function toggleSelectAll() {
-    if (allVisibleSelected) {
-      const visible = new Set(filteredEntries.map((entry) => entry.id));
-      setSelectedIds((previous) =>
-        previous.filter((id) => !visible.has(id)),
-      );
-      return;
-    }
-
-    setSelectedIds((previous) =>
-      Array.from(new Set([...previous, ...filteredEntries.map((entry) => entry.id)])),
-    );
-  }
-
-  function toggleSelectRow(id) {
-    setSelectedIds((previous) =>
-      previous.includes(id)
-        ? previous.filter((item) => item !== id)
-        : [...previous, id],
-    );
-  }
-
-  function openNotificationFlow(ids) {
-    const targets = ids.length > 0 ? ids : selectedIds;
-
-    if (targets.length === 0) {
-      showToast('Seleccioná al menos un comprobante para notificar.', 'warning');
-      return;
-    }
-
-    setNotifyTargetIds(targets);
-    setNotifyOpen(true);
-  }
-
-  function handleNotifyConfirm() {
-    const targetSet = new Set(notifyTargetIds);
-
-    setEntries((previous) =>
-      previous.map((entry) =>
-        targetSet.has(entry.id) ? { ...entry, estado: 'Notificado' } : entry,
-      ),
-    );
-
-    const groups = groupByCliente(
-      entries.filter((entry) => targetSet.has(entry.id)),
-    );
-    const stamp = DATE_TIME_FORMAT.format(new Date());
-
-    const logs = groups.map((group, index) => ({
-      id: `not-${Date.now()}-${index}`,
-      razonSocial: group.razonSocial,
-      comprobantes: group.comprobantes.map(formatComprobante),
-      fecha: stamp,
-      destinatario: group.email,
-    }));
-
-    setNotifications((previous) => [...logs, ...previous]);
-    setNotifyOpen(false);
-    setNotifyTargetIds([]);
-    setSelectedIds([]);
-    showToast(
-      `Notificación enviada a ${logs.length} cliente(s). Estado actualizado a Notificado.`,
-    );
-  }
-
-  function handleRowAction(action, entry) {
-    setRowMenu(null);
-
-    if (action === 'detail') {
-      setDetailEntry(entry);
-      return;
-    }
-
-    if (action === 'notify') {
-      openNotificationFlow([entry.id]);
-      return;
-    }
-
-    if (action === 'mark_notified') {
-      setEntries((previous) =>
-        previous.map((item) =>
-          item.id === entry.id ? { ...item, estado: 'Notificado' } : item,
-        ),
-      );
-      showToast(
-        `Comprobante ${formatComprobante(entry)} de ${entry.razonSocial} marcado como notificado.`,
-      );
-      return;
-    }
-
-    if (action === 'delete') {
-      setEntries((previous) => previous.filter((item) => item.id !== entry.id));
-      setSelectedIds((previous) => previous.filter((id) => id !== entry.id));
-      showToast('Entrada eliminada del sistema.', 'neutral');
-    }
   }
 
   async function handleUploadConfirm(files) {
@@ -289,19 +182,43 @@ export default function Dashboard({ user }) {
     setUploading(true);
 
     try {
-      // Los PDFs primero: el lote necesita su identidad para cruzarlos.
       const archivos = pdfs.length > 0 ? await extraerPdfs(pdfs) : [];
-      const resultado = await procesarLote({ planilla, archivos });
-      const resumen = resultado?.resumen ?? {};
+
+      if (archivos.length > 0) {
+        const mapeados = archivos.map(mapearPdfExtraido);
+        setExtractedPdfs((previos) => [...mapeados, ...previos]);
+      }
+
+      if (planilla) {
+        const resultado = await procesarLote({ planilla, archivos });
+        const resumen = resultado?.resumen ?? {};
+
+        setUploadOpen(false);
+        setActiveModule('lotes');
+        await cargarLotes();
+        showToast(
+          `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
+        );
+        return true;
+      }
+
+      const identificados = archivos.filter((item) => item?.identificado).length;
+      const enRevision = archivos.length - identificados;
 
       setUploadOpen(false);
-      await cargarLotes();
+      setActiveModule('lotes');
       showToast(
-        `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
+        enRevision > 0
+          ? `${archivos.length} comprobante(s) PDF subidos: ${identificados} identificados, ${enRevision} en revisión.`
+          : `${archivos.length} comprobante(s) PDF subidos e identificados.`,
+        enRevision > 0 ? 'warning' : 'positive',
       );
       return true;
     } catch (falla) {
-      showToast(falla?.message ?? 'No se pudo procesar el lote.', 'warning');
+      showToast(
+        falla?.message ?? 'No se pudieron procesar los archivos.',
+        'warning',
+      );
       return false;
     } finally {
       setUploading(false);
@@ -310,28 +227,16 @@ export default function Dashboard({ user }) {
 
   const modules = [
     {
-      id: 'entradas',
-      label: 'Entradas y Facturas',
-      icon: FileSpreadsheet,
-      badge: stats.pendientes > 0 ? stats.pendientes : null,
-    },
-    {
       id: 'clientes',
       label: 'Clientes',
       icon: Users,
-      badge: clients.length,
+      badge: clientsTotal || clients.length,
     },
     {
       id: 'lotes',
-      label: 'Lotes de Carga',
+      label: 'Lotes y Comprobantes',
       icon: UploadCloud,
-      badge: batches.length,
-    },
-    {
-      id: 'notificaciones',
-      label: 'Notificaciones',
-      icon: Send,
-      badge: notifications.length,
+      badge: batches.length + extractedPdfs.length,
     },
   ];
 
@@ -348,34 +253,15 @@ export default function Dashboard({ user }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar title={MODULE_TITLES[activeModule]} user={user} />
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 space-y-4 p-4 md:p-6">
-          {activeModule === 'entradas' ? (
-            <EntradasView
-              entries={filteredEntries}
-              totalEntries={entries.length}
-              stats={stats}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              statusFilter={statusFilter}
-              onStatusChange={setStatusFilter}
-              selectedIds={selectedIds}
-              onToggleRow={toggleSelectRow}
-              onToggleAll={toggleSelectAll}
-              allVisibleSelected={allVisibleSelected}
-              rowMenu={rowMenu}
-              onOpenRowMenu={setRowMenu}
-              onCloseRowMenu={() => setRowMenu(null)}
-              onRowAction={handleRowAction}
-              onNotifySelection={openNotificationFlow}
-              onClearSelection={() => setSelectedIds([])}
-              onOpenUpload={() => setUploadOpen(true)}
-            />
-          ) : null}
-
+        <main className="mx-auto w-full max-w-340 flex-1 space-y-4 p-4 md:p-6">
           {activeModule === 'clientes' ? (
             <ClientesView
               clients={clients}
-              onGoToEntradas={() => setActiveModule('entradas')}
+              total={clientsTotal}
+              status={clientsStatus}
+              error={clientsError}
+              onRetry={reintentarClientes}
+              onGoToLotes={() => setActiveModule('lotes')}
             />
           ) : null}
 
@@ -385,13 +271,10 @@ export default function Dashboard({ user }) {
               total={batchesTotal}
               status={batchesStatus}
               error={batchesError}
+              extractedPdfs={extractedPdfs}
               onRetry={reintentarLotes}
               onOpenUpload={() => setUploadOpen(true)}
             />
-          ) : null}
-
-          {activeModule === 'notificaciones' ? (
-            <NotificacionesView notifications={notifications} />
           ) : null}
         </main>
 
@@ -401,7 +284,7 @@ export default function Dashboard({ user }) {
               aria-hidden="true"
               className="h-1.5 w-1.5 rounded-full bg-emerald-500"
             />
-            <span>Sistema operativo · Datos de demostración</span>
+            <span>Sistema operativo</span>
           </div>
           <div className="font-mono">Auto-Fact · {user.role}</div>
         </footer>
@@ -414,22 +297,6 @@ export default function Dashboard({ user }) {
           if (!uploading) setUploadOpen(false);
         }}
         onConfirm={handleUploadConfirm}
-      />
-
-      <NotifyDialog
-        open={notifyOpen}
-        entries={notifyTargets}
-        onClose={() => setNotifyOpen(false)}
-        onConfirm={handleNotifyConfirm}
-      />
-
-      <DetailDialog
-        entry={detailEntry}
-        onClose={() => setDetailEntry(null)}
-        onNotify={(entry) => {
-          setDetailEntry(null);
-          openNotificationFlow([entry.id]);
-        }}
       />
 
       <Toast toast={toast} />

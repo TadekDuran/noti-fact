@@ -38,15 +38,17 @@ export function clasificarArchivos(archivos = []) {
     );
   }
 
-  if (planillas.length === 0) {
-    return rechazo("Falta la planilla de comprobantes (.xlsx).");
+  if (planillas.length === 0 && pdfs.length === 0) {
+    return rechazo(
+      "Seleccioná una planilla de lote (.xlsx) o comprobantes en PDF.",
+    );
   }
 
   if (planillas.length > 1) {
     return rechazo("Cargá una sola planilla por lote.");
   }
 
-  return { planilla: planillas[0], pdfs, error: null };
+  return { planilla: planillas[0] ?? null, pdfs, error: null };
 }
 
 function rechazo(error) {
