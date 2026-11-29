@@ -113,3 +113,40 @@ test("rechaza un cuerpo que no es un objeto", () => {
   assert.throws(() => normalizarNuevoCliente([]), /objeto JSON/);
   assert.throws(() => normalizarNuevoCliente("texto"), /objeto JSON/);
 });
+
+test("rechaza razon_social null explícito aunque haya otro dato (S4)", () => {
+  assert.throws(
+    () =>
+      normalizarNuevoCliente({
+        nro_cliente: 1,
+        razon_social: null,
+        emails: ["ok@example.com"],
+      }),
+    /razon_social/,
+  );
+});
+
+test("acepta el código máximo y rechaza el siguiente (S2)", () => {
+  assert.equal(
+    normalizarNuevoCliente({ nro_cliente: 2147483647, razon_social: "X" })
+      .nro_cliente,
+    2147483647,
+  );
+  assert.throws(
+    () => normalizarNuevoCliente({ nro_cliente: 2147483648, razon_social: "X" }),
+    /nro_cliente/,
+  );
+});
+
+test("nombra todos los campos desconocidos (S5)", () => {
+  assert.throws(
+    () =>
+      normalizarNuevoCliente({
+        nro_cliente: 1,
+        razon_social: "X",
+        cuit: "20",
+        id: 7,
+      }),
+    /cuit, id/,
+  );
+});

@@ -50,7 +50,7 @@ export function normalizarNuevoCliente(cuerpo) {
   }
 
   let razonSocial = null;
-  if ("razon_social" in cuerpo && cuerpo.razon_social !== null) {
+  if ("razon_social" in cuerpo) {
     const valor = cuerpo.razon_social;
     if (typeof valor !== "string" || valor.trim() === "") {
       throw new Error("'razon_social' debe ser un texto no vacío");
