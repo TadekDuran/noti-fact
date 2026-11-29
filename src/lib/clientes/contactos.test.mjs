@@ -6,7 +6,10 @@ import ExcelJS from "exceljs";
 import {
   leerContactos,
   normalizarEmail,
+  normalizarEmails,
   normalizarTelefono,
+  normalizarTelefonos,
+  unirListas,
 } from "./contactos.mjs";
 
 function crearPlanilla(filas) {
@@ -127,4 +130,33 @@ test("reporta duplicados, rechazadas y advertencias sin abortar el resto", async
     resultado.advertencias.map((a) => [a.fila, a.campo, a.motivo]),
     [[9, "email", "email_invalido"]],
   );
+});
+
+test("normalizarEmails descarta inválidos, baja a minúsculas y deduplica", () => {
+  assert.deepEqual(
+    normalizarEmails([
+      " Ana@Example.com ",
+      null,
+      "ana@example.com",
+      "b@c.com",
+      "sin arroba",
+    ]),
+    ["ana@example.com", "b@c.com"],
+  );
+  assert.deepEqual(normalizarEmails(null), []);
+  assert.deepEqual(normalizarEmails("x@y.com"), ["x@y.com"]);
+});
+
+test("normalizarTelefonos deja solo dígitos y deduplica", () => {
+  assert.deepEqual(
+    normalizarTelefonos(["+54 9 11 5102-2658", "5491151022658", "123", null]),
+    ["5491151022658"],
+  );
+  assert.deepEqual(normalizarTelefonos(undefined), []);
+});
+
+test("unirListas conserva lo previo y suma lo nuevo sin repetir", () => {
+  assert.deepEqual(unirListas(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
+  assert.deepEqual(unirListas([], ["a"]), ["a"]);
+  assert.deepEqual(unirListas(["a"], []), ["a"]);
 });

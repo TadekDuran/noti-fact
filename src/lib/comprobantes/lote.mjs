@@ -43,9 +43,8 @@ function normalizarContacto(contacto) {
   if (!contacto) return null;
   return {
     razon_social: contacto.razon_social ?? null,
-    telefono: contacto.telefono ?? null,
-    email: contacto.email ?? null,
-    email_2: contacto.email_2 ?? null,
+    emails: Array.isArray(contacto.emails) ? contacto.emails : [],
+    telefonos: Array.isArray(contacto.telefonos) ? contacto.telefonos : [],
   };
 }
 
@@ -209,7 +208,7 @@ export function armarLote({
         completo: paquete.comprobantes.every((comprobante) => comprobante.pdf !== null),
         contacto,
         tieneContacto: Boolean(
-          contacto?.telefono || contacto?.email || contacto?.email_2,
+          contacto?.emails?.length || contacto?.telefonos?.length,
         ),
       };
     })

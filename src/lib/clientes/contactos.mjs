@@ -73,6 +73,58 @@ export function normalizarEmail(valor) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio) ? limpio : null;
 }
 
+/** Lista de emails normalizada: minúsculas, sin vacíos y sin repetidos. */
+export function normalizarEmails(valores) {
+  const vistos = new Set();
+  const emails = [];
+
+  for (const valor of aLista(valores)) {
+    const email = normalizarEmail(valor);
+    if (!email || vistos.has(email)) continue;
+    vistos.add(email);
+    emails.push(email);
+  }
+
+  return emails;
+}
+
+/** Lista de teléfonos normalizada: solo dígitos, sin vacíos y sin repetidos. */
+export function normalizarTelefonos(valores) {
+  const vistos = new Set();
+  const telefonos = [];
+
+  for (const valor of aLista(valores)) {
+    const telefono = normalizarTelefono(valor);
+    if (!telefono || vistos.has(telefono)) continue;
+    vistos.add(telefono);
+    telefonos.push(telefono);
+  }
+
+  return telefonos;
+}
+
+/**
+ * Une dos listas sin repetir, conservando el orden: primero lo que ya estaba,
+ * después lo nuevo. Es la regla del import aditivo.
+ */
+export function unirListas(previas = [], nuevas = []) {
+  const vistos = new Set(previas);
+  const resultado = [...previas];
+
+  for (const valor of nuevas) {
+    if (vistos.has(valor)) continue;
+    vistos.add(valor);
+    resultado.push(valor);
+  }
+
+  return resultado;
+}
+
+function aLista(valores) {
+  if (valores === null || valores === undefined) return [];
+  return Array.isArray(valores) ? valores : [valores];
+}
+
 /**
  * Mapea los encabezados a columnas. La planilla real no titula el nombre, así
  * que si no aparece por alias se usa la columna inmediatamente a la derecha
