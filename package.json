@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/lib/comprobantes src/lib/clientes"
+    "test": "node --test src/lib/comprobantes src/lib/clientes src/lib/lotes"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

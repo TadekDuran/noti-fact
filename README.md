@@ -4,7 +4,7 @@ Notifica a los clientes de un estudio contable los comprobantes pendientes.
 
 El flujo es deliberadamente simple:
 
-1. Se sube el Excel de comprobantes pendientes (export `Hoja2`).
+1. Se sube el Excel de comprobantes pendientes (export `Hoja2`, solo `.xlsx`).
 2. Se suben los PDFs de esos comprobantes.
 3. El sistema cruza ambos por `(código, número)`, arma un paquete por cliente y
    lo cruza con los contactos de `public.clientes`.

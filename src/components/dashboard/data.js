@@ -114,30 +114,6 @@ export const INITIAL_ENTRIES = [
   },
 ];
 
-export const INITIAL_BATCHES = [
-  {
-    id: LOTE_B,
-    archivo: 'entradas_nov_semana4.xlsx',
-    fecha: '25 nov 2026, 10:15',
-    registros: 2,
-    usuario: 'Operador Sistema',
-  },
-  {
-    id: LOTE_A,
-    archivo: 'facturas_armada_lote1.csv',
-    fecha: '24 nov 2026, 16:40',
-    registros: 3,
-    usuario: 'Operador Sistema',
-  },
-  {
-    id: LOTE_F,
-    archivo: 'cierre_quincena_oct.pdf',
-    fecha: '20 nov 2026, 09:30',
-    registros: 2,
-    usuario: 'Operador Sistema',
-  },
-];
-
 export const INITIAL_NOTIFICATIONS = [
   {
     id: 'not-1',
@@ -152,19 +128,6 @@ export const INITIAL_NOTIFICATIONS = [
     comprobantes: ['FA A 00000905'],
     fecha: '20 nov 2026, 11:05',
     destinatario: 'proveedores@mineraaltos.com',
-  },
-];
-
-export const MOCK_UPLOAD_CLIENTS = [
-  {
-    clienteCodigo: 2001,
-    razonSocial: 'Industrias del Plata S.A.',
-    email: 'administracion@industriasplata.com',
-  },
-  {
-    clienteCodigo: 2002,
-    razonSocial: 'Transporte Federal',
-    email: 'cuentas@transportefederal.com.ar',
   },
 ];
 

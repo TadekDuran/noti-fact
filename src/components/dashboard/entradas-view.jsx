@@ -158,8 +158,14 @@ export default function EntradasView({
             </Button>
           ) : null}
 
-          <Button variant="primary" size="md" icon={UploadCloud} onClick={onOpenUpload}>
-            Cargar
+          <Button
+            variant="primary"
+            size="md"
+            icon={UploadCloud}
+            onClick={onOpenUpload}
+            title="Cargar una planilla .xlsx"
+          >
+            Cargar planilla
           </Button>
         </div>
       </div>
@@ -233,8 +239,8 @@ export default function EntradasView({
                       No se encontraron entradas con los filtros actuales
                     </p>
                     <p className="mt-1 text-xs text-zinc-500">
-                      Probá limpiar la búsqueda o cargá un nuevo archivo con el
-                      botón Cargar.
+                      Probá limpiar la búsqueda o cargá una planilla .xlsx con
+                      el botón Cargar planilla.
                     </p>
                   </td>
                 </tr>

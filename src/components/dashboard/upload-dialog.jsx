@@ -10,28 +10,39 @@ function formatSize(bytes) {
   return `${Math.max(12, Math.round(bytes / 1024))} KB`;
 }
 
-export default function UploadDialog({ open, onClose, onConfirm }) {
+export default function UploadDialog({ open, onClose, onConfirm, busy = false }) {
   const [queued, setQueued] = useState([]);
   const [dragging, setDragging] = useState(false);
 
   function addFiles(fileList) {
+    if (busy) return;
+
     const files = Array.from(fileList ?? []);
     if (files.length === 0) return;
 
     setQueued((previous) => [
       ...previous,
       ...files.map((file, index) => ({
-        id: `${file.name}-${file.size}-${index}-${Date.now()}`,
+        id: `${file.name}-${file.size}-${file.lastModified}-${index}-${Date.now()}`,
+        file,
         name: file.name,
         size: formatSize(file.size),
       })),
     ]);
   }
 
-  function handleConfirm() {
-    if (queued.length === 0) return;
-    onConfirm(queued);
-    setQueued([]);
+  async function handleConfirm() {
+    if (queued.length === 0 || busy) return;
+
+    // Si la carga falla, la cola queda intacta para reintentar.
+    let subido = false;
+    try {
+      subido = await onConfirm(queued.map((item) => item.file));
+    } catch {
+      subido = false;
+    }
+
+    if (subido) setQueued([]);
   }
 
   return (
@@ -39,19 +50,19 @@ export default function UploadDialog({ open, onClose, onConfirm }) {
       open={open}
       onClose={onClose}
       title="Carga de archivos"
-      subtitle="Importá planillas CSV, XLSX o comprobantes PDF para ingresar entradas al sistema."
+      subtitle="Cargá la planilla de comprobantes en .xlsx. Los PDFs de los comprobantes son opcionales."
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancelar
           </Button>
           <Button
             variant="primary"
             icon={UploadCloud}
             onClick={handleConfirm}
-            disabled={queued.length === 0}
+            disabled={queued.length === 0 || busy}
           >
-            Subir
+            {busy ? 'Procesando…' : 'Subir'}
           </Button>
         </>
       }
@@ -79,10 +90,14 @@ export default function UploadDialog({ open, onClose, onConfirm }) {
             className="mx-auto mb-2 h-7 w-7 text-zinc-400"
           />
           <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
-            Arrastrá tus archivos acá o seleccionalos desde tu equipo
+            Arrastrá la planilla .xlsx y, si los tenés, los PDFs acá o
+            seleccionalos desde tu equipo
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Formatos soportados: .CSV, .XLSX y .PDF
+            Solo planillas .xlsx (no CSV ni .xls). PDFs opcionales.
+          </p>
+          <p className="mt-0.5 text-[11px] text-zinc-500">
+            Si tu planilla es .xls o .csv, guardala como .xlsx antes de subirla.
           </p>
 
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -97,7 +112,8 @@ export default function UploadDialog({ open, onClose, onConfirm }) {
               id={FILE_INPUT_ID}
               type="file"
               multiple
-              accept=".csv,.xlsx,.xls,.pdf"
+              accept=".xlsx,.pdf"
+              disabled={busy}
               className="hidden"
               onChange={(event) => {
                 addFiles(event.target.files);
@@ -116,7 +132,8 @@ export default function UploadDialog({ open, onClose, onConfirm }) {
               <button
                 type="button"
                 onClick={() => setQueued([])}
-                className="text-[11px] text-zinc-500 underline-offset-2 hover:text-zinc-900 hover:underline dark:hover:text-zinc-50"
+                disabled={busy}
+                className="text-[11px] text-zinc-500 underline-offset-2 hover:text-zinc-900 hover:underline disabled:pointer-events-none disabled:opacity-45 dark:hover:text-zinc-50"
               >
                 Vaciar cola
               </button>
@@ -129,32 +146,40 @@ export default function UploadDialog({ open, onClose, onConfirm }) {
             </div>
           ) : (
             <div className="space-y-1.5">
-              {queued.map((file, index) => (
+              {queued.map((item, index) => (
                 <div
-                  key={file.id}
+                  key={item.id}
                   className="flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900/60"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <FileSpreadsheet
-                      aria-hidden="true"
-                      className="h-4 w-4 shrink-0 text-zinc-500"
-                    />
+                    {item.name.toLowerCase().endsWith('.pdf') ? (
+                      <FileText
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0 text-zinc-500"
+                      />
+                    ) : (
+                      <FileSpreadsheet
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0 text-zinc-500"
+                      />
+                    )}
                     <span className="truncate font-medium text-zinc-900 dark:text-zinc-50">
-                      {file.name}
+                      {item.name}
                     </span>
                     <span className="shrink-0 font-mono text-[11px] text-zinc-500">
-                      ({file.size})
+                      ({item.size})
                     </span>
                   </div>
                   <button
                     type="button"
-                    aria-label={`Quitar ${file.name}`}
+                    aria-label={`Quitar ${item.name}`}
+                    disabled={busy}
                     onClick={() =>
                       setQueued((previous) =>
                         previous.filter((_, position) => position !== index),
                       )
                     }
-                    className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-50"
+                    className="text-zinc-500 hover:text-zinc-900 disabled:pointer-events-none disabled:opacity-45 dark:hover:text-zinc-50"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

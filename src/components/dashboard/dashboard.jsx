@@ -1,15 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet, Send, UploadCloud, Users } from 'lucide-react';
 import {
-  INITIAL_BATCHES,
   INITIAL_ENTRIES,
   INITIAL_NOTIFICATIONS,
-  MOCK_UPLOAD_CLIENTS,
   formatComprobante,
   groupByCliente,
 } from './data';
+import { clasificarArchivos } from '@/lib/comprobantes/archivos.mjs';
+import { mapearLogLote } from '@/lib/lotes/vista.mjs';
+import { extraerPdfs, listarLotes, procesarLote } from './carga-api';
 import Sidebar from './sidebar';
 import Topbar from './topbar';
 import EntradasView from './entradas-view';
@@ -36,12 +37,29 @@ const DATE_TIME_FORMAT = new Intl.DateTimeFormat('es-AR', {
   minute: '2-digit',
 });
 
+function formatearFecha(valor) {
+  if (!valor) return '—';
+
+  const fecha = new Date(valor);
+  return Number.isNaN(fecha.getTime()) ? '—' : DATE_TIME_FORMAT.format(fecha);
+}
+
+function aLotes(logs) {
+  return logs.map((log) => ({
+    ...mapearLogLote(log),
+    fecha: formatearFecha(log?.created_at),
+  }));
+}
+
 export default function Dashboard({ user }) {
   const [activeModule, setActiveModule] = useState('entradas');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const [entries, setEntries] = useState(INITIAL_ENTRIES);
-  const [batches, setBatches] = useState(INITIAL_BATCHES);
+  const [batches, setBatches] = useState([]);
+  const [batchesTotal, setBatchesTotal] = useState(0);
+  const [batchesStatus, setBatchesStatus] = useState('loading');
+  const [batchesError, setBatchesError] = useState(null);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,10 +69,54 @@ export default function Dashboard({ user }) {
   const [detailEntry, setDetailEntry] = useState(null);
 
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [notifyTargetIds, setNotifyTargetIds] = useState([]);
 
   const [toast, setToast] = useState(null);
+
+  const cargarLotes = useCallback(async () => {
+    try {
+      const { total, logs } = await listarLotes({ limit: 200 });
+      setBatchesTotal(total);
+      setBatches(aLotes(logs));
+      setBatchesError(null);
+      setBatchesStatus('ready');
+    } catch (falla) {
+      setBatchesError(falla?.message ?? 'No se pudieron cargar los lotes.');
+      setBatchesStatus('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    let vigente = true;
+
+    listarLotes({ limit: 200 })
+      .then(({ total, logs }) => {
+        if (!vigente) return;
+
+        setBatchesTotal(total);
+        setBatches(aLotes(logs));
+        setBatchesError(null);
+        setBatchesStatus('ready');
+      })
+      .catch((falla) => {
+        if (!vigente) return;
+
+        setBatchesError(falla?.message ?? 'No se pudieron cargar los lotes.');
+        setBatchesStatus('error');
+      });
+
+    return () => {
+      vigente = false;
+    };
+  }, []);
+
+  function reintentarLotes() {
+    setBatchesStatus('loading');
+    setBatchesError(null);
+    cargarLotes();
+  }
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -212,49 +274,38 @@ export default function Dashboard({ user }) {
     }
   }
 
-  function handleUploadConfirm(files) {
-    const batchCode = `Lote #2026-${String(12 + batches.length).padStart(2, '0')}${String.fromCharCode(65 + (batches.length % 6))}`;
-    const created = [];
+  async function handleUploadConfirm(files) {
+    const {
+      planilla,
+      pdfs,
+      error: errorArchivos,
+    } = clasificarArchivos(files);
 
-    files.forEach((file, fileIndex) => {
-      for (let index = 0; index < 2; index += 1) {
-        const client =
-          MOCK_UPLOAD_CLIENTS[
-            (fileIndex * 2 + index) % MOCK_UPLOAD_CLIENTS.length
-          ];
+    if (errorArchivos) {
+      showToast(errorArchivos, 'warning');
+      return false;
+    }
 
-        created.push({
-          id: `cmp-${Date.now()}-${fileIndex}-${index}`,
-          clienteCodigo: client.clienteCodigo,
-          razonSocial: client.razonSocial,
-          email: client.email,
-          codigo: 'FA',
-          numero: 300 + Math.floor(Math.random() * 650),
-          letra: 'A',
-          fecha: new Date().toISOString().slice(0, 10),
-          saldo: (2 + Math.floor(Math.random() * 12)) * 100000,
-          pdf: true,
-          estado: 'Pendiente',
-          loteId: batchCode,
-        });
-      }
-    });
+    setUploading(true);
 
-    setEntries((previous) => [...created, ...previous]);
-    setBatches((previous) => [
-      {
-        id: batchCode,
-        archivo: files.map((file) => file.name).join(', '),
-        fecha: DATE_TIME_FORMAT.format(new Date()),
-        registros: created.length,
-        usuario: user.email,
-      },
-      ...previous,
-    ]);
-    setUploadOpen(false);
-    showToast(
-      `${created.length} comprobantes ingresados al sistema (${batchCode}).`,
-    );
+    try {
+      // Los PDFs primero: el lote necesita su identidad para cruzarlos.
+      const archivos = pdfs.length > 0 ? await extraerPdfs(pdfs) : [];
+      const resultado = await procesarLote({ planilla, archivos });
+      const resumen = resultado?.resumen ?? {};
+
+      setUploadOpen(false);
+      await cargarLotes();
+      showToast(
+        `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
+      );
+      return true;
+    } catch (falla) {
+      showToast(falla?.message ?? 'No se pudo procesar el lote.', 'warning');
+      return false;
+    } finally {
+      setUploading(false);
+    }
   }
 
   const modules = [
@@ -331,6 +382,10 @@ export default function Dashboard({ user }) {
           {activeModule === 'lotes' ? (
             <LotesView
               batches={batches}
+              total={batchesTotal}
+              status={batchesStatus}
+              error={batchesError}
+              onRetry={reintentarLotes}
               onOpenUpload={() => setUploadOpen(true)}
             />
           ) : null}
@@ -354,7 +409,10 @@ export default function Dashboard({ user }) {
 
       <UploadDialog
         open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
+        busy={uploading}
+        onClose={() => {
+          if (!uploading) setUploadOpen(false);
+        }}
         onConfirm={handleUploadConfirm}
       />
 

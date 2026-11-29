@@ -1,0 +1,95 @@
+/**
+ * Llamadas al backend del módulo de lotes: cargar y listar.
+ *
+ * El diálogo solo junta archivos; acá vive el orden del pipeline de carga:
+ *   1. Los PDFs se identifican en `/api/extract` (edge function).
+ *   2. La planilla y esas identidades se cruzan en `/api/comprobantes/lote`,
+ *      que además deja el registro de la corrida en `public.lotes_carga`.
+ *
+ * Ninguna de las dos rutas persiste comprobantes: el lote se recalcula en cada
+ * corrida desde el Excel. Lo único que queda guardado es el log de auditoría.
+ */
+
+async function leerJson(respuesta) {
+  try {
+    return await respuesta.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sube los PDFs y devuelve la identidad que espera el armado del lote.
+ * Un PDF que no se pudo identificar vuelve con `identificado: false`; el lote
+ * lo reporta como faltante, no aborta.
+ */
+export async function extraerPdfs(pdfs) {
+  const formulario = new FormData();
+
+  for (const pdf of pdfs) {
+    formulario.append('file', pdf, pdf.name);
+  }
+
+  const respuesta = await fetch('/api/extract', {
+    method: 'POST',
+    body: formulario,
+  });
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ?? `No se pudieron leer los PDFs (${respuesta.status}).`,
+    );
+  }
+
+  return Array.isArray(cuerpo?.data) ? cuerpo.data : [];
+}
+
+/** Cruza la planilla con los PDFs ya identificados y devuelve el lote armado. */
+export async function procesarLote({ planilla, archivos = [] }) {
+  const formulario = new FormData();
+
+  formulario.append('file', planilla, planilla.name);
+  formulario.append('archivos', JSON.stringify(archivos));
+
+  const respuesta = await fetch('/api/comprobantes/lote', {
+    method: 'POST',
+    body: formulario,
+  });
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ?? `No se pudo procesar el lote (${respuesta.status}).`,
+    );
+  }
+
+  return cuerpo;
+}
+
+/**
+ * Historial de corridas del lote, más reciente primero.
+ *
+ * `logs` viene tal cual de `public.lotes_carga`; el mapeo a la vista vive en
+ * `@/lib/lotes/vista.mjs`.
+ */
+export async function listarLotes({ limit = 50, offset = 0 } = {}) {
+  const parametros = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+
+  const respuesta = await fetch(`/api/lotes?${parametros}`);
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ?? `No se pudieron cargar los lotes (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    total: cuerpo?.total ?? 0,
+    logs: Array.isArray(cuerpo?.logs) ? cuerpo.logs : [],
+  };
+}
