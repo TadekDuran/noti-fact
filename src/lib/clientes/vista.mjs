@@ -41,6 +41,34 @@ export function mapearCliente(fila = {}) {
   };
 }
 
+/** Índice por `nro_cliente` de `porCliente` (el resumen de entradas). */
+export function indexarResumenPorCliente(porCliente = []) {
+  const indice = new Map();
+
+  for (const item of porCliente ?? []) {
+    if (item?.nro_cliente === null || item?.nro_cliente === undefined) continue;
+    indice.set(String(item.nro_cliente), item);
+  }
+
+  return indice;
+}
+
+/**
+ * Agrega a un cliente el contador de entradas del lote consultado.
+ *
+ * `conteo` es el objeto de `porCliente` en `GET /api/entradas/resumen`:
+ * `{ entradas, pendientes, notificadas }`. Si el cliente no aparece en el
+ * lote, queda en cero.
+ */
+export function combinarPendientes(cliente = {}, conteo = null) {
+  return {
+    ...cliente,
+    entradas: Number(conteo?.entradas) || 0,
+    pendientes: Number(conteo?.pendientes) || 0,
+    notificadas: Number(conteo?.notificadas) || 0,
+  };
+}
+
 export function resumirClientes(clientes = [], total) {
   let conEmail = 0;
   let conTelefono = 0;

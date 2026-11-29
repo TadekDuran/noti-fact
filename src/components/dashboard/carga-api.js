@@ -6,8 +6,8 @@
  *   2. La planilla y esas identidades se cruzan en `/api/comprobantes/lote`,
  *      que además deja el registro de la corrida en `public.lotes_carga`.
  *
- * Ninguna de las dos rutas persiste comprobantes: el lote se recalcula en cada
- * corrida desde el Excel. Lo único que queda guardado es el log de auditoría.
+ * La planilla persiste su foto de entradas en `public.entradas`; los PDFs
+ * quedan en Storage. El log de la corrida vive en `public.lotes_carga`.
  */
 
 async function leerJson(respuesta) {
@@ -127,5 +127,40 @@ export async function listarClientes({
   return {
     total: cuerpo?.total ?? 0,
     clientes: Array.isArray(cuerpo?.clientes) ? cuerpo.clientes : [],
+  };
+}
+
+/**
+ * Resumen de entradas del último lote (o del lote pedido).
+ *
+ * Devuelve `{ lote, total, pendientes, notificadas, porCliente }`. `porCliente`
+ * es el contador por `nro_cliente`; el dashboard lo cruza con el directorio.
+ */
+export async function listarResumenEntradas({ lote = null } = {}) {
+  const parametros = new URLSearchParams();
+
+  if (lote !== null && lote !== undefined && String(lote).trim() !== '') {
+    parametros.set('lote', String(lote).trim());
+  }
+
+  const query = parametros.toString();
+  const respuesta = await fetch(
+    `/api/entradas/resumen${query ? `?${query}` : ''}`,
+  );
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ??
+        `No se pudo cargar el resumen de entradas (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    lote: cuerpo?.lote ?? null,
+    total: cuerpo?.total ?? 0,
+    pendientes: cuerpo?.pendientes ?? 0,
+    notificadas: cuerpo?.notificadas ?? 0,
+    porCliente: Array.isArray(cuerpo?.porCliente) ? cuerpo.porCliente : [],
   };
 }

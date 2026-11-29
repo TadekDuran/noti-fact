@@ -3,12 +3,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { UploadCloud, Users } from 'lucide-react';
 import { clasificarArchivos } from '@/lib/comprobantes/archivos.mjs';
-import { mapearCliente } from '@/lib/clientes/vista.mjs';
+import {
+  combinarPendientes,
+  indexarResumenPorCliente,
+  mapearCliente,
+} from '@/lib/clientes/vista.mjs';
 import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
 import {
   extraerPdfs,
   listarClientes,
   listarLotes,
+  listarResumenEntradas,
   procesarLote,
 } from './carga-api';
 import Sidebar from './sidebar';
@@ -45,8 +50,15 @@ function aLotes(logs) {
   }));
 }
 
-function aClientes(filas) {
-  return filas.map((fila) => mapearCliente(fila));
+function aClientes(filas, porCliente) {
+  const indice = indexarResumenPorCliente(porCliente);
+
+  return filas.map((fila) =>
+    combinarPendientes(
+      mapearCliente(fila),
+      indice.get(String(fila?.nro_cliente)),
+    ),
+  );
 }
 
 export default function Dashboard({ user }) {
@@ -57,6 +69,13 @@ export default function Dashboard({ user }) {
   const [clientsTotal, setClientsTotal] = useState(0);
   const [clientsStatus, setClientsStatus] = useState('loading');
   const [clientsError, setClientsError] = useState(null);
+  const [entradasResumen, setEntradasResumen] = useState({
+    lote: null,
+    total: 0,
+    pendientes: 0,
+    notificadas: 0,
+    porCliente: [],
+  });
 
   const [batches, setBatches] = useState([]);
   const [batchesTotal, setBatchesTotal] = useState(0);
@@ -114,9 +133,14 @@ export default function Dashboard({ user }) {
 
   const cargarClientes = useCallback(async () => {
     try {
-      const { total, clientes } = await listarClientes({ limit: 200 });
-      setClientsTotal(total);
-      setClients(aClientes(clientes));
+      const [directorio, resumen] = await Promise.all([
+        listarClientes({ limit: 200 }),
+        listarResumenEntradas(),
+      ]);
+
+      setClientsTotal(directorio.total);
+      setEntradasResumen(resumen);
+      setClients(aClientes(directorio.clientes, resumen.porCliente));
       setClientsError(null);
       setClientsStatus('ready');
     } catch (falla) {
@@ -128,12 +152,13 @@ export default function Dashboard({ user }) {
   useEffect(() => {
     let vigente = true;
 
-    listarClientes({ limit: 200 })
-      .then(({ total, clientes }) => {
+    Promise.all([listarClientes({ limit: 200 }), listarResumenEntradas()])
+      .then(([directorio, resumen]) => {
         if (!vigente) return;
 
-        setClientsTotal(total);
-        setClients(aClientes(clientes));
+        setClientsTotal(directorio.total);
+        setEntradasResumen(resumen);
+        setClients(aClientes(directorio.clientes, resumen.porCliente));
         setClientsError(null);
         setClientsStatus('ready');
       })
@@ -195,7 +220,7 @@ export default function Dashboard({ user }) {
 
         setUploadOpen(false);
         setActiveModule('lotes');
-        await cargarLotes();
+        await Promise.all([cargarLotes(), cargarClientes()]);
         showToast(
           `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
         );
@@ -258,6 +283,7 @@ export default function Dashboard({ user }) {
             <ClientesView
               clients={clients}
               total={clientsTotal}
+              resumenEntradas={entradasResumen}
               status={clientsStatus}
               error={clientsError}
               onRetry={reintentarClientes}

@@ -3,7 +3,9 @@ import test from "node:test";
 
 import {
   CANALES_CLIENTE,
+  combinarPendientes,
   filtrarClientes,
+  indexarResumenPorCliente,
   mapearCliente,
   resumirClientes,
 } from "./vista.mjs";
@@ -53,6 +55,39 @@ test("una fila sin razón social o con listas nulas usa valores seguros", () => 
     tieneTelefono: false,
     tieneContacto: false,
   });
+});
+
+test("combinarPendientes agrega el contador del último lote", () => {
+  const combinado = combinarPendientes(mapearCliente(fila()), {
+    entradas: 5,
+    pendientes: 3,
+    notificadas: 2,
+  });
+
+  assert.equal(combinado.nroCliente, 4345);
+  assert.equal(combinado.pendientes, 3);
+  assert.equal(combinado.entradas, 5);
+  assert.equal(combinado.notificadas, 2);
+});
+
+test("combinarPendientes sin conteo deja el contador en cero", () => {
+  const combinado = combinarPendientes(mapearCliente(fila()), null);
+
+  assert.equal(combinado.pendientes, 0);
+  assert.equal(combinado.entradas, 0);
+  assert.equal(combinado.notificadas, 0);
+});
+
+test("indexarResumenPorCliente indexa por nro_cliente", () => {
+  const indice = indexarResumenPorCliente([
+    { nro_cliente: 91, pendientes: 2 },
+    { nro_cliente: 4345, pendientes: 0 },
+  ]);
+
+  assert.equal(indice.size, 2);
+  assert.equal(indice.get("91").pendientes, 2);
+  assert.equal(indice.get("4345").pendientes, 0);
+  assert.deepEqual(indexarResumenPorCliente([]).size, 0);
 });
 
 test("resumirClientes cuenta cobertura por canal y faltantes", () => {

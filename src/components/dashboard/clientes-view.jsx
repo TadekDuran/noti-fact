@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Clock,
   Mail,
   Phone,
   RefreshCw,
@@ -44,9 +45,18 @@ function Estado({ children }) {
   );
 }
 
+const RESUMEN_ENTRADAS_VACIO = {
+  lote: null,
+  total: 0,
+  pendientes: 0,
+  notificadas: 0,
+  porCliente: [],
+};
+
 export default function ClientesView({
   clients = [],
   total = 0,
+  resumenEntradas = RESUMEN_ENTRADAS_VACIO,
   status = 'ready',
   error = null,
   onRetry,
@@ -65,6 +75,17 @@ export default function ClientesView({
     [clients, busqueda, canal],
   );
 
+  const pendientesFueraDirectorio = useMemo(() => {
+    const codigos = new Set(
+      clients.map((cliente) => String(cliente.nroCliente)),
+    );
+
+    return (resumenEntradas.porCliente ?? []).filter(
+      (item) =>
+        item.pendientes > 0 && !codigos.has(String(item.nro_cliente)),
+    ).length;
+  }, [clients, resumenEntradas.porCliente]);
+
   const hayFiltroActivo = busqueda.trim() !== '' || canal !== 'Todos';
 
   function limpiarFiltros() {
@@ -74,11 +95,21 @@ export default function ClientesView({
 
   return (
     <>
-      <div className="grid grid-cols-1 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-950 sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
         <SummaryMetric
           label="Clientes registrados"
           value={resumen.total}
           icon={Users}
+        />
+        <SummaryMetric
+          label="Pendientes de notificar"
+          value={resumenEntradas.pendientes}
+          icon={Clock}
+          tone={
+            resumenEntradas.pendientes > 0
+              ? 'text-amber-600 dark:text-amber-400'
+              : 'text-emerald-600 dark:text-emerald-400'
+          }
         />
         <SummaryMetric
           label="Con correo electrónico"
@@ -178,7 +209,16 @@ export default function ClientesView({
             </span>
             <p className="mt-0.5 text-[11px] text-zinc-500">
               Contactos de clientes usados al cruzar cada lote de comprobantes.
+              {resumenEntradas.lote?.id
+                ? ` Pendientes del lote #${resumenEntradas.lote.id}.`
+                : ' Sin lotes cargados.'}
             </p>
+            {pendientesFueraDirectorio > 0 && clients.length >= total ? (
+              <p className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
+                {pendientesFueraDirectorio} cliente(s) con pendientes no están
+                en el directorio.
+              </p>
+            ) : null}
           </div>
           {status === 'ready' && clients.length > 0 ? (
             <span className="font-mono text-xs text-zinc-500">
@@ -227,6 +267,7 @@ export default function ClientesView({
                     <th className="px-3 py-2.5">Razón social</th>
                     <th className="px-3 py-2.5">Correos electrónicos</th>
                     <th className="px-3 py-2.5">Teléfonos</th>
+                    <th className="px-3 py-2.5">Pendientes</th>
                     <th className="px-4 py-2.5 text-right">Canales</th>
                   </tr>
                 </thead>
@@ -290,6 +331,22 @@ export default function ClientesView({
                         ) : (
                           <span className="text-xs text-zinc-400 dark:text-zinc-600">
                             Sin teléfono
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="px-3 py-3 align-top">
+                        {client.pendientes > 0 ? (
+                          <span
+                            title={`${client.entradas} entrada(s) en el lote`}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                          >
+                            {client.pendientes} pendiente
+                            {client.pendientes === 1 ? '' : 's'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            Al día
                           </span>
                         )}
                       </td>
