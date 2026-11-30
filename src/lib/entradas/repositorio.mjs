@@ -13,6 +13,9 @@ import { pedir } from "../supabase/rest.mjs";
 const TABLA = "entradas";
 const LOTE_TABLA = "lotes_carga";
 
+/** Página de lectura del historial de un cliente. */
+const PAGINA_CLIENTE = 1000;
+
 export const CAMPOS =
   "id,lote_id,nro_cliente,razon_social,fecha,codigo,numero,letra,fecha_vencimiento,estado,pdf_cargado,pdf_path,notificado_at,created_at";
 
@@ -37,6 +40,35 @@ export async function listarEntradasDeLote(loteId) {
   const filas = await respuesta.json();
 
   return filas ?? [];
+}
+
+/**
+ * Todas las fotos de un cliente, de la más nueva a la más vieja.
+ *
+ * El historial es por lote, así que el mismo comprobante puede venir varias
+ * veces. Acá se devuelve todo: qué sigue pendiente lo decide
+ * `@/lib/entradas/pendientes.mjs`, que se queda con la última foto.
+ *
+ * Se pagina con `offset` porque PostgREST corta la respuesta en `db-max-rows`;
+ * una lectura truncada mostraría un estado viejo como si fuera el actual.
+ */
+export async function listarEntradasDeCliente(nroCliente) {
+  const filas = [];
+  let desplazamiento = 0;
+
+  for (;;) {
+    const respuesta = await pedir(
+      `${TABLA}?select=${CAMPOS}&nro_cliente=eq.${encodeURIComponent(nroCliente)}&order=id.desc&limit=${PAGINA_CLIENTE}&offset=${desplazamiento}`,
+    );
+    const pagina = (await respuesta.json()) ?? [];
+
+    filas.push(...pagina);
+
+    if (pagina.length < PAGINA_CLIENTE) break;
+    desplazamiento += PAGINA_CLIENTE;
+  }
+
+  return filas;
 }
 
 /** Una entrada puntual por id. `null` si no existe. */

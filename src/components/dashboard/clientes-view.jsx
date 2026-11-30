@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
   Clock,
@@ -416,9 +417,19 @@ export default function ClientesView({
                       </td>
 
                       <td className="px-3 py-3 align-top">
-                        <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
-                          {client.razonSocial}
-                        </p>
+                        {client.nroCliente === null ? (
+                          <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
+                            {client.razonSocial}
+                          </p>
+                        ) : (
+                          <Link
+                            href={`/clientes/${client.nroCliente}`}
+                            title={`Ver la ficha de ${client.razonSocial}`}
+                            className="text-[13px] font-medium text-zinc-900 underline-offset-2 transition-colors hover:text-zinc-600 hover:underline dark:text-zinc-50 dark:hover:text-zinc-300"
+                          >
+                            {client.razonSocial}
+                          </Link>
+                        )}
                       </td>
 
                       <td className="px-3 py-3 align-top">

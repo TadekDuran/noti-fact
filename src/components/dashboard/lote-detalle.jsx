@@ -1,19 +1,11 @@
 'use client';
 
 import { AlertCircle, Download, FileText } from 'lucide-react';
+import {
+  etiquetaComprobante,
+  formatearFechaCorta,
+} from '@/lib/comprobantes/etiqueta.mjs';
 import { Button, Dialog } from './ui';
-
-function formatearFecha(valor) {
-  if (!valor) return '—';
-
-  const [anio, mes, dia] = String(valor).slice(0, 10).split('-');
-  return anio && mes && dia ? `${dia}/${mes}/${anio}` : '—';
-}
-
-function comprobante(entrada) {
-  const numero = String(entrada?.numero ?? '').padStart(8, '0');
-  return [entrada?.codigo, entrada?.letra, numero].filter(Boolean).join(' ');
-}
 
 function Estado({ children }) {
   return (
@@ -100,13 +92,13 @@ export default function LoteDetalle({
 
                     <td className="px-3 py-2.5 align-top">
                       <span className="font-mono text-xs text-zinc-700 dark:text-zinc-300">
-                        {comprobante(entrada)}
+                        {etiquetaComprobante(entrada)}
                       </span>
                     </td>
 
                     <td className="px-3 py-2.5 align-top">
                       <span className="font-mono text-xs text-zinc-600 dark:text-zinc-400">
-                        {formatearFecha(entrada.fecha_vencimiento)}
+                        {formatearFechaCorta(entrada.fecha_vencimiento)}
                       </span>
                     </td>
 
@@ -139,7 +131,7 @@ export default function LoteDetalle({
                           <a
                             href={`/api/entradas/${entrada.id}/pdf?descarga=1`}
                             className="inline-flex h-7 items-center justify-center rounded-md border border-zinc-200 bg-white px-2 text-zinc-600 shadow-sm transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900"
-                            aria-label={`Descargar ${comprobante(entrada)}`}
+                            aria-label={`Descargar ${etiquetaComprobante(entrada)}`}
                             title="Descargar"
                           >
                             <Download aria-hidden="true" className="h-3.5 w-3.5" />
