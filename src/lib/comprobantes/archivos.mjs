@@ -1,61 +1,84 @@
 /**
- * Clasificación de los archivos que llegan al diálogo de carga.
+ * Validación de los archivos que llegan a los dos inputs del diálogo de carga.
  *
- * Un lote necesita exactamente una planilla `.xlsx` y, opcionalmente, los PDFs
- * de sus comprobantes. Se falla cerrado: un archivo que no sabemos qué es no se
- * manda al servidor "por si acaso", porque el backend solo entiende esos dos
- * formatos. `.csv` y `.xls` no se aceptan: `leerPlanilla` usa ExcelJS en modo
- * `xlsx.load`, que no los lee.
+ * Un lote se compone de una planilla y los PDFs de sus comprobantes: el diálogo
+ * los pide por separado, así que cada slot tiene su propia regla.
+ *
+ * El slot de planilla NO se cierra por extensión. `leerPlanilla` detecta el
+ * formato por firma de contenido y sabe leer xlsx, xlsm, xlsb, xls, ods, fods,
+ * csv, tsv, txt, numbers y exports HTML: cualquier filtro por nombre acá le
+ * negaría al usuario una capacidad que el backend ya tiene. Solo se rechaza lo
+ * que se puede probar por nombre que no es una planilla (un PDF, que va en el
+ * otro slot); el resto viaja y, si no es una hoja, vuelve el motivo explícito
+ * del servidor.
+ *
+ * La lista de extensiones que filtra el selector vive en `../planillas.mjs`: la
+ * comparten este diálogo y la importación de cartera.
  *
  * Vive aparte de los componentes porque es lógica pura: se testea con
  * `node --test`, sin navegador ni fetch.
  */
 
-export const EXTENSION_PLANILLA = ".xlsx";
 export const EXTENSION_PDF = ".pdf";
 
 /**
  * @param {Array<{ name?: string }>} archivos
- * @returns {{ planilla: object|null, pdfs: Array<object>, error: string|null }}
+ * @returns {{ planilla: object|null, error: string|null }}
  */
-export function clasificarArchivos(archivos = []) {
-  const planillas = [];
-  const pdfs = [];
-  const noSoportados = [];
+export function seleccionarPlanilla(archivos = []) {
+  if (archivos.length === 0) return { planilla: null, error: null };
 
-  for (const archivo of archivos) {
-    const nombre = typeof archivo?.name === "string" ? archivo.name : "";
-    const extension = extensionDe(nombre);
+  const pdfs = archivos.filter(
+    (archivo) => extensionDe(archivo?.name) === EXTENSION_PDF,
+  );
 
-    if (extension === EXTENSION_PLANILLA) planillas.push(archivo);
-    else if (extension === EXTENSION_PDF) pdfs.push(archivo);
-    else noSoportados.push(nombre || "(sin nombre)");
-  }
-
-  if (noSoportados.length > 0) {
-    return rechazo(
-      `Formato no soportado: ${noSoportados.join(", ")}. Solo se aceptan .xlsx y .pdf.`,
+  if (pdfs.length > 0) {
+    return rechazoPlanilla(
+      `Ese archivo es un comprobante, no una planilla: ${nombresDe(pdfs)}. Va en el slot de comprobantes.`,
     );
   }
 
-  if (planillas.length === 0 && pdfs.length === 0) {
-    return rechazo(
-      "Seleccioná una planilla de lote (.xlsx) o comprobantes en PDF.",
-    );
+  if (archivos.length > 1) {
+    return rechazoPlanilla("Cargá una sola planilla por lote.");
   }
 
-  if (planillas.length > 1) {
-    return rechazo("Cargá una sola planilla por lote.");
-  }
-
-  return { planilla: planillas[0] ?? null, pdfs, error: null };
+  return { planilla: archivos[0], error: null };
 }
 
-function rechazo(error) {
-  return { planilla: null, pdfs: [], error };
+/**
+ * @param {Array<{ name?: string }>} archivos
+ * @returns {{ pdfs: Array<object>, error: string|null }}
+ */
+export function seleccionarPdfs(archivos = []) {
+  if (archivos.length === 0) return { pdfs: [], error: null };
+
+  const pdfs = archivos.filter(
+    (archivo) => extensionDe(archivo?.name) === EXTENSION_PDF,
+  );
+
+  if (pdfs.length !== archivos.length) {
+    return {
+      pdfs: [],
+      error: `Los comprobantes deben ser PDF: ${nombresDe(
+        archivos.filter((archivo) => !pdfs.includes(archivo)),
+      )}.`,
+    };
+  }
+
+  return { pdfs, error: null };
+}
+
+function rechazoPlanilla(error) {
+  return { planilla: null, error };
+}
+
+function nombresDe(archivos) {
+  return archivos.map((archivo) => archivo?.name || "(sin nombre)").join(", ");
 }
 
 function extensionDe(nombre) {
+  if (typeof nombre !== "string") return "";
+
   const punto = nombre.lastIndexOf(".");
   return punto === -1 ? "" : nombre.slice(punto).toLowerCase();
 }

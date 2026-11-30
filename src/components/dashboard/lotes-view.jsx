@@ -61,8 +61,8 @@ export default function LotesView({
             Carga de lotes y comprobantes
           </h2>
           <p className="mt-0.5 text-xs text-zinc-500">
-            Subí planillas de lote (.xlsx) y comprobantes en PDF (facturas,
-            notas de crédito o notas de débito).
+            Cargá la planilla del lote por un lado y los comprobantes en PDF por
+            el otro. La subida se confirma recién cuando están los dos.
           </p>
         </div>
         <Button
@@ -70,9 +70,9 @@ export default function LotesView({
           size="md"
           icon={UploadCloud}
           onClick={onOpenUpload}
-          title="Cargar planilla .xlsx y/o comprobantes en PDF"
+          title="Cargar la planilla del lote y los comprobantes en PDF"
         >
-          Cargar lote o comprobantes
+          Cargar lote y comprobantes
         </Button>
       </div>
 
@@ -104,7 +104,7 @@ export default function LotesView({
           <Estado>
             Todavía no subiste comprobantes PDF en esta sesión. Usá{' '}
             <span className="font-medium text-zinc-700 dark:text-zinc-300">
-              Cargar lote o comprobantes
+              Cargar lote y comprobantes
             </span>{' '}
             para procesar facturas, notas de crédito o notas de débito.
           </Estado>
@@ -159,7 +159,7 @@ export default function LotesView({
             />
             <div>
               <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                Historial de lotes de carga (.xlsx)
+                Historial de lotes de carga
               </span>
               <p className="mt-0.5 text-[11px] text-zinc-500">
                 Corridas de planillas registradas en public.lotes_carga.
@@ -190,8 +190,11 @@ export default function LotesView({
           </Estado>
         ) : batches.length === 0 ? (
           <Estado>
-            Todavía no cargaste ningún lote. Subí una planilla .xlsx para
-            empezar.
+            Todavía no cargaste ningún lote. Usá{' '}
+            <span className="font-medium text-zinc-700 dark:text-zinc-300">
+              Cargar lote y comprobantes
+            </span>{' '}
+            para empezar.
           </Estado>
         ) : (
           <>

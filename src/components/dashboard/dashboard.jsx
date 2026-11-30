@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { UploadCloud, Users } from 'lucide-react';
-import { clasificarArchivos } from '@/lib/comprobantes/archivos.mjs';
 import {
   combinarPendientes,
   indexarResumenPorCliente,
@@ -85,6 +84,7 @@ export default function Dashboard({ user }) {
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
 
   const [toast, setToast] = useState(null);
 
@@ -192,51 +192,26 @@ export default function Dashboard({ user }) {
     setToast({ message, tone });
   }
 
-  async function handleUploadConfirm(files) {
-    const {
-      planilla,
-      pdfs,
-      error: errorArchivos,
-    } = clasificarArchivos(files);
-
-    if (errorArchivos) {
-      showToast(errorArchivos, 'warning');
-      return false;
-    }
-
+  async function handleUploadConfirm({ planilla, pdfs }) {
     setUploading(true);
+    setUploadProgress({ procesados: 0, total: pdfs.length });
 
     try {
-      const archivos = pdfs.length > 0 ? await extraerPdfs(pdfs) : [];
+      const archivos = await extraerPdfs(pdfs, { onTanda: setUploadProgress });
 
       if (archivos.length > 0) {
         const mapeados = archivos.map(mapearPdfExtraido);
         setExtractedPdfs((previos) => [...mapeados, ...previos]);
       }
 
-      if (planilla) {
-        const resultado = await procesarLote({ planilla, archivos });
-        const resumen = resultado?.resumen ?? {};
-
-        setUploadOpen(false);
-        setActiveModule('lotes');
-        await Promise.all([cargarLotes(), cargarClientes()]);
-        showToast(
-          `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
-        );
-        return true;
-      }
-
-      const identificados = archivos.filter((item) => item?.identificado).length;
-      const enRevision = archivos.length - identificados;
+      const resultado = await procesarLote({ planilla, archivos });
+      const resumen = resultado?.resumen ?? {};
 
       setUploadOpen(false);
       setActiveModule('lotes');
+      await Promise.all([cargarLotes(), cargarClientes()]);
       showToast(
-        enRevision > 0
-          ? `${archivos.length} comprobante(s) PDF subidos: ${identificados} identificados, ${enRevision} en revisión.`
-          : `${archivos.length} comprobante(s) PDF subidos e identificados.`,
-        enRevision > 0 ? 'warning' : 'positive',
+        `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
       );
       return true;
     } catch (falla) {
@@ -247,6 +222,7 @@ export default function Dashboard({ user }) {
       return false;
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   }
 
@@ -319,6 +295,7 @@ export default function Dashboard({ user }) {
       <UploadDialog
         open={uploadOpen}
         busy={uploading}
+        progress={uploadProgress}
         onClose={() => {
           if (!uploading) setUploadOpen(false);
         }}
