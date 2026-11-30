@@ -39,15 +39,14 @@ const RE_IDENTIDAD_SUELTA = new RegExp(`\\b(${PATRON_CODIGO})(\\d{1,8})\\b`, "i"
 
 export type Identidad = { codigo: string; numero: number }
 
-export type EstadoComprobante = "identificado" | "conflicto_identidad" | "sin_identidad"
+export type EstadoComprobante = "identificado" | "sin_identidad"
 
 export type AnalisisComprobante = {
   cliente: string | null
   puntoVenta: number | null
   numeroNombre: number | null
 } & (
-  | { estado: "identificado"; identidad: Identidad; motivo: null }
-  | { estado: "conflicto_identidad"; identidad: Identidad; motivo: string }
+  | { estado: "identificado"; identidad: Identidad; motivo: string | null }
   | { estado: "sin_identidad"; identidad: null; motivo: string }
 )
 
@@ -184,18 +183,18 @@ export function analizarComprobante(
     }
   }
 
-  // Si el contenido dice 14068 y el nombre dice 97213, hay un error humano en
-  // algún lado. No se elige uno: se aparta para revisión.
-  if (numeroNombre && identidad.numero !== numeroNombre) {
-    return {
-      estado: "conflicto_identidad",
-      identidad,
-      cliente,
-      puntoVenta,
-      numeroNombre,
-      motivo: `conflicto_identidad: el PDF dice ${identidad.codigo} ${identidad.numero} y el nombre del archivo dice ${numeroNombre}`,
-    }
-  }
+  // El contenido manda: el nombre del archivo es solo una verificación
+  // cruzada. Un nombre distinto (por ejemplo `factura (1).pdf`, una descarga
+  // del navegador o un archivo renombrado a mano) no cambia qué documento es.
+  // Antes esto se mandaba a cuarentena y quedaba en "revisión" para siempre;
+  // el documento era válido y el cruce con la planilla se perdía.
+  //
+  // La diferencia se informa en `motivo` para que quede visible, pero el
+  // comprobante se identifica y se cruza por lo que dice su contenido.
+  const advertencia =
+    numeroNombre && identidad.numero !== numeroNombre
+      ? `advertencia_identidad: el PDF dice ${identidad.codigo} ${identidad.numero} y el nombre del archivo dice ${numeroNombre}; se usa el contenido`
+      : null
 
   return {
     estado: "identificado",
@@ -203,6 +202,6 @@ export function analizarComprobante(
     cliente,
     puntoVenta,
     numeroNombre,
-    motivo: null,
+    motivo: advertencia,
   }
 }

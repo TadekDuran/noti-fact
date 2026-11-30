@@ -74,18 +74,13 @@ export async function procesarArchivo(
     const analisis = analizarComprobante(pdfData.text, file.name)
 
     if (analisis.estado !== "identificado") {
-      // Sin identidad, o el nombre contradice al contenido: se aparta el
-      // documento para revisión en vez de perderlo o elegir un número.
+      // Sin identidad legible en el contenido: se aparta el documento para
+      // revisión en vez de perderlo o inventar un número.
       const storagePath = await subidores.cuarentena(uint8Array, file.name)
-      const identidad = analisis.identidad
 
       return {
         ...base,
-        codigo: identidad?.codigo ?? null,
-        numero: identidad?.numero ?? null,
-        identidad: identidad ? `${identidad.codigo} ${identidad.numero}` : null,
         punto_venta: analisis.puntoVenta,
-        nro_factura: identidad ? String(identidad.numero) : null,
         cliente: analisis.cliente,
         storage_path: storagePath,
         motivo: analisis.motivo,
@@ -127,7 +122,9 @@ export async function procesarArchivo(
       cliente: analisis.cliente,
       storage_path: storagePath,
       identificado: true,
-      motivo: null,
+      // Puede traer una advertencia si el nombre del archivo no coincide con
+      // el contenido; el comprobante se identifica igual y se cruza.
+      motivo: analisis.motivo,
       error: null,
     }
   } catch (error: unknown) {

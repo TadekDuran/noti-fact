@@ -143,17 +143,19 @@ for (const { nombre, texto } of muestras) {
     assertEquals(analisis.identidad?.numero, numeroDeNombre(nombre));
   });
 
-  Deno.test(`${nombre}: si el nombre del archivo contradice al PDF, va a cuarentena`, () => {
+  Deno.test(`${nombre}: si el nombre contradice, manda el contenido y se advierte`, () => {
     const identidad = extraerIdentidad(texto);
     assertNotEquals(identidad, null);
 
     // Nombre derivado del número real, corrido uno: nunca coincide por azar.
+    // Es el caso de un archivo renombrado o descargado como `factura (1).pdf`:
+    // el nombre no puede dejar el comprobante en revisión para siempre.
     const nombreMentiroso = `comprobante_${identidad!.numero + 1}.pdf`;
     const analisis = analizarComprobante(texto, nombreMentiroso);
 
-    assertEquals(analisis.estado, "conflicto_identidad");
-    assertNotEquals(analisis.motivo, null);
+    assertEquals(analisis.estado, "identificado");
     assertEquals(analisis.identidad?.numero, identidad!.numero);
+    assert(analisis.motivo?.startsWith("advertencia_identidad:") ?? false);
   });
 
   Deno.test(`${nombre}: sin identidad en el texto no se inventa una`, () => {

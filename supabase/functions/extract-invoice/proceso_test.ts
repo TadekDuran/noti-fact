@@ -105,11 +105,12 @@ Deno.test(`la cadena completa identifica las ${muestras.length} muestras reales`
   });
 });
 
-Deno.test("si el nombre contradice al PDF, el archivo va a cuarentena", async () => {
+Deno.test("si el nombre contradice al PDF, manda el contenido y se advierte", async () => {
   const { nombre, bytes } = muestras[0];
   const identidadEsperada = numeroDeNombre(nombre)!;
 
   // Nombre derivado del número real, corrido uno: no coincide por azar.
+  // El documento es el mismo; el nombre no puede bloquear el cruce.
   const nombreMentiroso = `comprobante_${identidadEsperada + 1}.pdf`;
   const subidas: Subida[] = [];
   const resultado = await procesarArchivo(
@@ -117,13 +118,14 @@ Deno.test("si el nombre contradice al PDF, el archivo va a cuarentena", async ()
     subidoresQueRegistran(subidas),
   );
 
-  assertEquals(resultado.identificado, false);
+  assertEquals(resultado.identificado, true);
   assertEquals(resultado.numero, identidadEsperada);
-  assert(resultado.motivo?.startsWith("conflicto_identidad:") ?? false, String(resultado.motivo));
+  assert(resultado.motivo?.startsWith("advertencia_identidad:") ?? false, String(resultado.motivo));
   assertEquals(subidas.length, 1);
-  assertEquals(subidas[0].tipo, "cuarentena");
+  assertEquals(subidas[0].tipo, "identificado");
+  assertEquals(subidas[0].path, `${resultado.codigo}/${identidadEsperada}.pdf`);
   assertEquals(subidas[0].sha256, await sha256(bytes));
-  assertEquals(resumirLote([resultado]).cuerpo.success, false);
+  assertEquals(resumirLote([resultado]).cuerpo.success, true);
 });
 
 Deno.test("si el path ya existe con otro contenido, no se sobrescribe", async () => {
