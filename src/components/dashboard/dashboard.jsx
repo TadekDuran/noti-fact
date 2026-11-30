@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { UploadCloud, Users } from 'lucide-react';
 import {
   combinarPendientes,
@@ -10,17 +10,21 @@ import {
 import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
 import { mensajeImportacion } from '@/lib/clientes/importacion.mjs';
 import {
+  actualizarCliente,
+  borrarCliente,
   extraerPdfs,
   importarClientes,
   listarClientes,
   listarEntradas,
   listarLotes,
   listarResumenEntradas,
+  previsualizarImportacion,
   procesarLote,
 } from './carga-api';
 import Sidebar from './sidebar';
 import Topbar from './topbar';
 import ClientesView from './clientes-view';
+import ConfirmarImportacionDialog from './confirmar-importacion-dialog';
 import LoteDetalle from './lote-detalle';
 import LotesView from './lotes-view';
 import UploadDialog from './upload-dialog';
@@ -90,6 +94,15 @@ export default function Dashboard({ user }) {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
   const [importandoCartera, setImportandoCartera] = useState(false);
+  const [previsualizandoCartera, setPrevisualizandoCartera] = useState(false);
+  const [importPreview, setImportPreview] = useState(null);
+  const [importError, setImportError] = useState(null);
+
+  // Guardas sincrónicas: dos eventos seguidos (doble clic, dos `change` de
+  // archivo) llegan antes de que React aplique el estado, así que además del
+  // estado se usa un ref para no pisar una operación en curso.
+  const importandoRef = useRef(false);
+  const previsualizandoRef = useRef(false);
 
   const [loteAbierto, setLoteAbierto] = useState(null);
 
@@ -230,22 +243,82 @@ export default function Dashboard({ user }) {
     setToast({ message, tone });
   }
 
-  async function handleImportarCartera(archivo) {
-    if (!archivo || importandoCartera) return;
+  /**
+   * Guarda una edición parcial del cliente y refresca el directorio. Si el
+   * PATCH falla, el error sube al diálogo, que es quien lo muestra.
+   */
+  async function handleGuardarCliente(nroCliente, cambios) {
+    const cliente = await actualizarCliente(nroCliente, cambios);
+    await cargarClientes();
+    showToast(`Cliente #${nroCliente} actualizado.`);
+    return cliente;
+  }
 
-    setImportandoCartera(true);
+  /**
+   * Baja del cliente. El borrado es duro: el diálogo pide confirmación antes
+   * de llegar acá y el refresco saca la fila del directorio.
+   */
+  async function handleEliminarCliente(nroCliente) {
+    await borrarCliente(nroCliente);
+    await cargarClientes();
+    showToast(`Cliente #${nroCliente} eliminado.`, 'neutral');
+  }
+
+  /**
+   * Primer paso de la importación: lee la planilla y cuenta qué cambiaría, sin
+   * escribir. El diálogo de confirmación muestra esos números y recién ahí se
+   * dispara la importación real.
+   */
+  async function handleImportarCartera(archivo) {
+    if (!archivo) return;
+
+    if (previsualizandoRef.current || importandoRef.current) {
+      showToast('Ya hay una operación de cartera en curso.', 'warning');
+      return;
+    }
+
+    previsualizandoRef.current = true;
+    setPrevisualizandoCartera(true);
+    setImportError(null);
+    setImportPreview(null);
 
     try {
-      const resultado = await importarClientes(archivo);
+      const resumen = await previsualizarImportacion(archivo);
+      setImportPreview({ archivo, resumen });
+    } catch (falla) {
+      setImportPreview(null);
+      showToast(falla?.message ?? 'No se pudo leer la planilla.', 'warning');
+    } finally {
+      previsualizandoRef.current = false;
+      setPrevisualizandoCartera(false);
+    }
+  }
+
+  function cerrarConfirmacionImportacion() {
+    if (importandoRef.current) return;
+    setImportPreview(null);
+    setImportError(null);
+  }
+
+  async function confirmarImportacion() {
+    if (!importPreview || importandoRef.current) return;
+
+    importandoRef.current = true;
+    setImportandoCartera(true);
+    setImportError(null);
+
+    try {
+      const resultado = await importarClientes(importPreview.archivo);
       await cargarClientes();
+      setImportPreview(null);
       const { mensaje, tono } = mensajeImportacion(resultado);
       showToast(mensaje, tono);
     } catch (falla) {
-      showToast(
+      setImportError(
         falla?.message ?? 'No se pudo importar la cartera.',
-        'warning',
       );
     } finally {
+      importandoRef.current = false;
       setImportandoCartera(false);
     }
   }
@@ -320,10 +393,15 @@ export default function Dashboard({ user }) {
               resumenEntradas={entradasResumen}
               status={clientsStatus}
               error={clientsError}
-              importing={importandoCartera}
+              importing={importandoCartera || previsualizandoCartera}
+              importingLabel={
+                previsualizandoCartera ? 'Leyendo planilla…' : 'Importando…'
+              }
               onRetry={reintentarClientes}
               onImport={handleImportarCartera}
               onGoToLotes={() => setActiveModule('lotes')}
+              onSaveClient={handleGuardarCliente}
+              onDeleteClient={handleEliminarCliente}
             />
           ) : null}
 
@@ -361,6 +439,14 @@ export default function Dashboard({ user }) {
           if (!uploading) setUploadOpen(false);
         }}
         onConfirm={handleUploadConfirm}
+      />
+
+      <ConfirmarImportacionDialog
+        preview={importPreview}
+        busy={importandoCartera}
+        error={importError}
+        onClose={cerrarConfirmacionImportacion}
+        onConfirm={confirmarImportacion}
       />
 
       <LoteDetalle

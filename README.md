@@ -134,7 +134,9 @@ Copiar `.env.example` a `.env.local` y completar:
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
 - `POST /api/clientes/import` — importa la planilla de contactos a
   `public.clientes`. Acepta cualquier formato de la tabla de arriba y detecta la
-  hoja por sus encabezados.
+  hoja por sus encabezados. Con `?preview=1` lee el archivo y cuenta
+  `nuevos`, `actualizados` y `sinCambios` sin escribir nada: la vista lo usa para
+  pedir confirmación antes de importar.
 - `POST /api/comprobantes/lote` — cruza la planilla de comprobantes con los PDFs
   y los contactos, persiste la foto en `public.entradas` y el log en
   `public.lotes_carga` de forma atómica, y devuelve el lote con `loteId`. Acepta

@@ -83,3 +83,57 @@ function cantidad(valor) {
   if (Array.isArray(valor)) return valor.length;
   return Number.isFinite(valor) ? valor : 0;
 }
+
+/**
+ * Resumen previo a una importación de cartera.
+ *
+ * `nuevos` y `actualizados` salen del preview (`?preview=1`), que lee el archivo
+ * y compara contra la base sin escribir nada. `puedeImportar` es falso cuando la
+ * planilla no trae ningún cambio: confirmar solo reescribiría lo mismo.
+ *
+ * @param {{ nuevos?: number, actualizados?: number, sinCambios?: number }} resumen
+ * @returns {{ mensaje: string, puedeImportar: boolean }}
+ */
+export function mensajeConfirmacionImportacion(resumen = {}) {
+  const nuevos = numero(resumen.nuevos);
+  const actualizados = numero(resumen.actualizados);
+
+  if (nuevos > 0 && actualizados > 0) {
+    return {
+      mensaje: `Se van a crear ${nuevos} cliente(s) nuevo(s) y actualizar ${actualizados} existente(s).`,
+      puedeImportar: true,
+    };
+  }
+
+  if (nuevos > 0) {
+    return {
+      mensaje: `Se van a crear ${nuevos} cliente(s) nuevo(s).`,
+      puedeImportar: true,
+    };
+  }
+
+  if (actualizados > 0) {
+    return {
+      mensaje: `Se van a actualizar ${actualizados} cliente(s) existente(s).`,
+      puedeImportar: true,
+    };
+  }
+
+  const rechazados = cantidad(resumen.rechazados);
+  const sinCambios = numero(resumen.sinCambios);
+
+  // Si no quedó ninguna fila válida, decir "al día" sería mentir: no hay
+  // clientes con los que comparar.
+  if (rechazados > 0 && sinCambios === 0) {
+    return {
+      mensaje: `No hay filas válidas para importar: ${rechazados} fila(s) rechazada(s).`,
+      puedeImportar: false,
+    };
+  }
+
+  return {
+    mensaje:
+      "No hay cambios para aplicar: los clientes del archivo ya están al día.",
+    puedeImportar: false,
+  };
+}

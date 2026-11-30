@@ -1,5 +1,8 @@
 import { getAdminSession } from "@/lib/require-admin";
-import { listarContactos } from "@/lib/clientes/repositorio.mjs";
+import {
+  crearClientesDeLote,
+  listarContactos,
+} from "@/lib/clientes/repositorio.mjs";
 import { registrarLote } from "@/lib/entradas/repositorio.mjs";
 import { leerPlanilla, normalizarFilas } from "@/lib/comprobantes/planilla.mjs";
 import { armarLote } from "@/lib/comprobantes/lote.mjs";
@@ -20,6 +23,10 @@ import { armarLote } from "@/lib/comprobantes/lote.mjs";
  * Persiste la foto de entradas del lote en `public.entradas` y el log de la
  * corrida en `public.lotes_carga`, de forma atómica con `registrar_lote`.
  * Los contactos se leen de `public.clientes`.
+ *
+ * Además, el lote alimenta la cartera: los clientes de la planilla que no
+ * existen en `public.clientes` se crean con su código y razón social, sin
+ * contactos (esos llegan por la planilla de cartera).
  */
 
 function json(data, status = 200) {
@@ -66,11 +73,19 @@ export async function POST(request) {
     const lote = armarLote({ validas, rechazadas, archivos, contactos });
     const nombreArchivo = archivo.name || "comprobantes.xlsx";
 
+    // Primero la cartera: si el alta falla, no queda un lote registrado sin sus
+    // clientes y el reintento vuelve a empezar limpio.
+    const clientesNuevos = await crearClientesDeLote(lote.clientesNuevos);
+
     const loteId = await registrarLote({
       actorEmail: session.user.email,
       archivo: nombreArchivo,
       hoja: hojaLeida,
-      resumen: { ...lote.resumen, entradas: lote.entradas.length },
+      resumen: {
+        ...lote.resumen,
+        entradas: lote.entradas.length,
+        clientesNuevos: clientesNuevos.length,
+      },
       entradas: lote.entradas,
     });
 
@@ -83,6 +98,9 @@ export async function POST(request) {
       filas: filas.length,
       loteId,
       ...lote,
+      // Lo efectivamente creado: si otro proceso insertó un cliente en el medio,
+      // la fila existente no se toca y no se reporta como nueva.
+      clientesNuevos,
     });
   } catch (error) {
     return json(

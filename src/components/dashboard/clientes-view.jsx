@@ -1,13 +1,15 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Clock,
   Mail,
+  Pencil,
   Phone,
   RefreshCw,
   Search,
+  Trash2,
   UploadCloud,
   Users,
   X,
@@ -19,6 +21,9 @@ import {
   resumirClientes,
 } from '@/lib/clientes/vista.mjs';
 import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
+import { posicionMenu } from '@/lib/ui/menu.mjs';
+import EditarClienteDialog from './editar-cliente-dialog';
+import EliminarClienteDialog from './eliminar-cliente-dialog';
 import { Button } from './ui';
 
 function SummaryMetric({
@@ -63,12 +68,18 @@ export default function ClientesView({
   status = 'ready',
   error = null,
   importing = false,
+  importingLabel = 'Importando…',
   onRetry,
   onImport,
   onGoToLotes,
+  onSaveClient,
+  onDeleteClient,
 }) {
   const [busqueda, setBusqueda] = useState('');
   const [canal, setCanal] = useState('Todos');
+  const [menuFila, setMenuFila] = useState(null);
+  const [editandoId, setEditandoId] = useState(null);
+  const [eliminandoId, setEliminandoId] = useState(null);
 
   const inputImport = useRef(null);
 
@@ -90,9 +101,81 @@ export default function ClientesView({
 
   const hayFiltroActivo = busqueda.trim() !== '' || canal !== 'Todos';
 
+  // Las filas se refrescan después de importar o borrar. Los diálogos y el menú
+  // guardan solo el código del cliente y lo resuelven contra la lista vigente:
+  // nunca muestran datos de una fila que ya no existe.
+  const menuCliente = menuFila
+    ? (clients.find((item) => item.nroCliente === menuFila.nroCliente) ?? null)
+    : null;
+
+  const clienteEditando =
+    editandoId === null
+      ? null
+      : (clients.find((item) => item.nroCliente === editandoId) ?? null);
+
+  const clienteAEliminar =
+    eliminandoId === null
+      ? null
+      : (clients.find((item) => item.nroCliente === eliminandoId) ?? null);
+
+  // El menú se posiciona con coordenadas fijas: si la página se mueve o cambia
+  // de tamaño, quedaría desalineado. Se cierra en cualquiera de esos casos.
+  useEffect(() => {
+    if (!menuFila) return undefined;
+
+    function cerrar() {
+      setMenuFila(null);
+    }
+
+    function alPresionar(event) {
+      if (event.key === 'Escape') cerrar();
+    }
+
+    window.addEventListener('resize', cerrar);
+    window.addEventListener('scroll', cerrar, true);
+    window.addEventListener('keydown', alPresionar);
+
+    return () => {
+      window.removeEventListener('resize', cerrar);
+      window.removeEventListener('scroll', cerrar, true);
+      window.removeEventListener('keydown', alPresionar);
+    };
+  }, [menuFila]);
+
   function limpiarFiltros() {
     setBusqueda('');
     setCanal('Todos');
+  }
+
+  /**
+   * Menú de acciones de una fila, posicionado junto al botón y siempre dentro
+   * de la ventana. Se cierra al tocar afuera, al elegir una acción o al abrir
+   * uno de los diálogos.
+   */
+  function alternarMenu(client, event) {
+    event.stopPropagation();
+
+    if (menuFila?.nroCliente === client.nroCliente) {
+      setMenuFila(null);
+      return;
+    }
+
+    const posicion = posicionMenu(event.currentTarget.getBoundingClientRect(), {
+      anchoVentana: window.innerWidth,
+      altoVentana: window.innerHeight,
+    });
+
+    setMenuFila({ nroCliente: client.nroCliente, ...posicion });
+  }
+
+  function accionMenu(accion) {
+    const client = menuCliente;
+
+    setMenuFila(null);
+    if (!client) return;
+
+    if (accion === 'editar') setEditandoId(client.nroCliente);
+    else setEliminandoId(client.nroCliente);
   }
 
   return (
@@ -208,7 +291,7 @@ export default function ClientesView({
             disabled={importing}
             title="Actualizar la cartera subiendo una planilla de contactos (cualquier formato de hoja de cálculo)"
           >
-            {importing ? 'Importando…' : 'Importar cartera'}
+            {importing ? importingLabel : 'Importar cartera'}
           </Button>
           <Button
             variant="secondary"
@@ -290,7 +373,7 @@ export default function ClientesView({
                 onClick={() => inputImport.current?.click()}
                 disabled={importing}
               >
-                {importing ? 'Importando…' : 'Importar cartera'}
+                {importing ? importingLabel : 'Importar cartera'}
               </Button>
             </div>
           </Estado>
@@ -317,6 +400,7 @@ export default function ClientesView({
                     <th className="px-3 py-2.5">Teléfonos</th>
                     <th className="px-3 py-2.5">Pendientes</th>
                     <th className="px-4 py-2.5 text-right">Canales</th>
+                    <th className="px-4 py-2.5 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -419,6 +503,26 @@ export default function ClientesView({
                           </span>
                         )}
                       </td>
+
+                      <td className="px-4 py-3 text-right align-top">
+                        <button
+                          type="button"
+                          onClick={(event) => alternarMenu(client, event)}
+                          title="Acciones del cliente"
+                          aria-label={`Acciones para ${client.razonSocial}`}
+                          aria-haspopup="menu"
+                          aria-expanded={
+                            menuFila?.nroCliente === client.nroCliente
+                          }
+                          className={`inline-flex h-7 items-center justify-center rounded-md px-2 font-mono text-xs font-bold tracking-widest transition-colors ${
+                            menuFila?.nroCliente === client.nroCliente
+                              ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-50'
+                              : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-900 dark:hover:text-zinc-50'
+                          }`}
+                        >
+                          :::
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -433,6 +537,55 @@ export default function ClientesView({
           </>
         )}
       </div>
+
+      {menuCliente ? (
+        <>
+          <div
+            aria-hidden="true"
+            className="fixed inset-0 z-40"
+            onClick={() => setMenuFila(null)}
+          />
+          <div
+            role="menu"
+            style={{ top: menuFila.top, left: menuFila.left, width: 184 }}
+            className="fixed z-50 rounded-lg border border-zinc-200 bg-white py-1 text-left shadow-xl dark:border-zinc-800 dark:bg-zinc-950"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => accionMenu('editar')}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-zinc-900 transition-colors hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-900"
+            >
+              <Pencil aria-hidden="true" className="h-3.5 w-3.5 text-zinc-500" />
+              Editar cliente
+            </button>
+            <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => accionMenu('eliminar')}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-red-600 transition-colors hover:bg-zinc-100 dark:text-red-400 dark:hover:bg-zinc-900"
+            >
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+              Eliminar cliente
+            </button>
+          </div>
+        </>
+      ) : null}
+
+      <EditarClienteDialog
+        key={`editar-${editandoId ?? 'ninguno'}`}
+        client={clienteEditando}
+        onClose={() => setEditandoId(null)}
+        onSave={onSaveClient}
+      />
+
+      <EliminarClienteDialog
+        key={`eliminar-${eliminandoId ?? 'ninguno'}`}
+        client={clienteAEliminar}
+        onClose={() => setEliminandoId(null)}
+        onDelete={onDeleteClient}
+      />
     </>
   );
 }
