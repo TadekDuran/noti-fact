@@ -159,6 +159,50 @@ export async function listarClientes({
 }
 
 /**
+ * Importa la planilla de contactos a `public.clientes`.
+ *
+ * El backend es idempotente: upsertea por `nro_cliente`. Los contactos que trae
+ * el archivo reemplazan a los guardados; un campo vacío no borra lo que ya
+ * estaba. Acepta cualquier formato de hoja de cálculo (el formato y la hoja se
+ * detectan por contenido).
+ *
+ * Devuelve los conteos y las tres listas de problemas tal cual vienen, para que
+ * el aviso al usuario no esconda filas rechazadas.
+ */
+export async function importarClientes(planilla) {
+  const formulario = new FormData();
+  formulario.append('file', planilla, planilla.name);
+
+  const respuesta = await fetch('/api/clientes/import', {
+    method: 'POST',
+    body: formulario,
+  });
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ?? `No se pudo importar la cartera (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    archivo: cuerpo?.archivo ?? null,
+    hoja: cuerpo?.hoja ?? null,
+    formato: cuerpo?.formato ?? null,
+    filas: cuerpo?.filas ?? 0,
+    importados: cuerpo?.importados ?? 0,
+    nuevos: cuerpo?.nuevos ?? 0,
+    actualizados: cuerpo?.actualizados ?? 0,
+    sinCambios: cuerpo?.sinCambios ?? 0,
+    rechazados: Array.isArray(cuerpo?.rechazados) ? cuerpo.rechazados : [],
+    duplicados: Array.isArray(cuerpo?.duplicados) ? cuerpo.duplicados : [],
+    advertencias: Array.isArray(cuerpo?.advertencias)
+      ? cuerpo.advertencias
+      : [],
+  };
+}
+
+/**
  * Resumen de entradas del último lote (o del lote pedido).
  *
  * Devuelve `{ lote, total, pendientes, notificadas, porCliente }`. `porCliente`

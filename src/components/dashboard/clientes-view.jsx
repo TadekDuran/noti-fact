@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Clock,
@@ -8,6 +8,7 @@ import {
   Phone,
   RefreshCw,
   Search,
+  UploadCloud,
   Users,
   X,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import {
   filtrarClientes,
   resumirClientes,
 } from '@/lib/clientes/vista.mjs';
+import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
 import { Button } from './ui';
 
 function SummaryMetric({
@@ -59,11 +61,15 @@ export default function ClientesView({
   resumenEntradas = RESUMEN_ENTRADAS_VACIO,
   status = 'ready',
   error = null,
+  importing = false,
   onRetry,
+  onImport,
   onGoToLotes,
 }) {
   const [busqueda, setBusqueda] = useState('');
   const [canal, setCanal] = useState('Todos');
+
+  const inputImport = useRef(null);
 
   const resumen = useMemo(
     () => resumirClientes(clients, total),
@@ -185,13 +191,35 @@ export default function ClientesView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={inputImport}
+            type="file"
+            accept={FAMILIAS_PLANILLA.join(',')}
+            className="hidden"
+            disabled={importing}
+            onChange={(event) => {
+              const archivo = event.target.files?.[0];
+              event.target.value = '';
+              if (archivo) onImport(archivo);
+            }}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={UploadCloud}
+            onClick={() => inputImport.current?.click()}
+            disabled={importing}
+            title="Actualizar la cartera subiendo una planilla de contactos (cualquier formato de hoja de cálculo)"
+          >
+            {importing ? 'Importando…' : 'Importar cartera'}
+          </Button>
           <Button
             variant="secondary"
             size="sm"
             icon={RefreshCw}
             onClick={onRetry}
-            disabled={status === 'loading'}
+            disabled={status === 'loading' || importing}
           >
             Actualizar
           </Button>
@@ -244,7 +272,18 @@ export default function ClientesView({
           </Estado>
         ) : clients.length === 0 ? (
           <Estado>
-            Todavía no hay clientes cargados en la base de datos.
+            <div className="flex flex-col items-center gap-2">
+              <p>Todavía no hay clientes cargados en la base de datos.</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={UploadCloud}
+                onClick={() => inputImport.current?.click()}
+                disabled={importing}
+              >
+                {importing ? 'Importando…' : 'Importar cartera'}
+              </Button>
+            </div>
           </Estado>
         ) : filtrados.length === 0 ? (
           <Estado>

@@ -8,8 +8,10 @@ import {
   mapearCliente,
 } from '@/lib/clientes/vista.mjs';
 import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
+import { mensajeImportacion } from '@/lib/clientes/importacion.mjs';
 import {
   extraerPdfs,
+  importarClientes,
   listarClientes,
   listarLotes,
   listarResumenEntradas,
@@ -85,6 +87,7 @@ export default function Dashboard({ user }) {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(null);
+  const [importandoCartera, setImportandoCartera] = useState(false);
 
   const [toast, setToast] = useState(null);
 
@@ -192,6 +195,26 @@ export default function Dashboard({ user }) {
     setToast({ message, tone });
   }
 
+  async function handleImportarCartera(archivo) {
+    if (!archivo || importandoCartera) return;
+
+    setImportandoCartera(true);
+
+    try {
+      const resultado = await importarClientes(archivo);
+      await cargarClientes();
+      const { mensaje, tono } = mensajeImportacion(resultado);
+      showToast(mensaje, tono);
+    } catch (falla) {
+      showToast(
+        falla?.message ?? 'No se pudo importar la cartera.',
+        'warning',
+      );
+    } finally {
+      setImportandoCartera(false);
+    }
+  }
+
   async function handleUploadConfirm({ planilla, pdfs }) {
     setUploading(true);
     setUploadProgress({ procesados: 0, total: pdfs.length });
@@ -262,7 +285,9 @@ export default function Dashboard({ user }) {
               resumenEntradas={entradasResumen}
               status={clientsStatus}
               error={clientsError}
+              importing={importandoCartera}
               onRetry={reintentarClientes}
+              onImport={handleImportarCartera}
               onGoToLotes={() => setActiveModule('lotes')}
             />
           ) : null}
