@@ -2,13 +2,18 @@
  * Llamadas al backend del módulo de lotes: cargar y listar.
  *
  * El diálogo solo junta archivos; acá vive el orden del pipeline de carga:
- *   1. Los PDFs se identifican en `/api/extract` (edge function).
+ *   1. Los PDFs se identifican en `/api/extract` (edge function), en tandas.
  *   2. La planilla y esas identidades se cruzan en `/api/comprobantes/lote`,
  *      que además deja el registro de la corrida en `public.lotes_carga`.
  *
  * La planilla persiste su foto de entradas en `public.entradas`; los PDFs
  * quedan en Storage. El log de la corrida vive en `public.lotes_carga`.
  */
+
+import {
+  MAX_PDFS_POR_TANDA,
+  partirEnTandas,
+} from '@/lib/comprobantes/tandas.mjs';
 
 async function leerJson(respuesta) {
   try {
@@ -20,29 +25,52 @@ async function leerJson(respuesta) {
 
 /**
  * Sube los PDFs y devuelve la identidad que espera el armado del lote.
+ *
+ * La edge function corta en `MAX_ARCHIVOS` archivos por request, así que la
+ * subida va en tandas: el usuario puede elegir los PDFs que quiera. Las tandas
+ * son secuenciales a propósito, igual que el procesamiento del servidor.
+ *
  * Un PDF que no se pudo identificar vuelve con `identificado: false`; el lote
- * lo reporta como faltante, no aborta.
+ * lo reporta como faltante, no aborta. Solo una falla de infraestructura (sin
+ * resultado por archivo) corta la subida, porque ahí no hay nada que reportar.
+ *
+ * @param {Array<File>} pdfs
+ * @param {{ onTanda?: (avance: { procesados: number, total: number }) => void }} [opciones]
  */
-export async function extraerPdfs(pdfs) {
-  const formulario = new FormData();
+export async function extraerPdfs(pdfs, { onTanda } = {}) {
+  const tandas = partirEnTandas(pdfs, MAX_PDFS_POR_TANDA);
+  const identidades = [];
+  let procesados = 0;
 
-  for (const pdf of pdfs) {
-    formulario.append('file', pdf, pdf.name);
+  for (const tanda of tandas) {
+    onTanda?.({ procesados, total: pdfs.length });
+
+    const formulario = new FormData();
+    for (const pdf of tanda) {
+      formulario.append('file', pdf, pdf.name);
+    }
+
+    const respuesta = await fetch('/api/extract', {
+      method: 'POST',
+      body: formulario,
+    });
+    const cuerpo = await leerJson(respuesta);
+
+    // Un 400 con `data` son archivos que fallaron uno por uno: se reportan y
+    // se sigue. Sin `data` es el request entero rechazado.
+    if (!respuesta.ok && !Array.isArray(cuerpo?.data)) {
+      throw new Error(
+        cuerpo?.error ?? `No se pudieron leer los PDFs (${respuesta.status}).`,
+      );
+    }
+
+    identidades.push(...(Array.isArray(cuerpo?.data) ? cuerpo.data : []));
+    procesados += tanda.length;
   }
 
-  const respuesta = await fetch('/api/extract', {
-    method: 'POST',
-    body: formulario,
-  });
-  const cuerpo = await leerJson(respuesta);
+  onTanda?.({ procesados, total: pdfs.length });
 
-  if (!respuesta.ok) {
-    throw new Error(
-      cuerpo?.error ?? `No se pudieron leer los PDFs (${respuesta.status}).`,
-    );
-  }
-
-  return Array.isArray(cuerpo?.data) ? cuerpo.data : [];
+  return identidades;
 }
 
 /** Cruza la planilla con los PDFs ya identificados y devuelve el lote armado. */
