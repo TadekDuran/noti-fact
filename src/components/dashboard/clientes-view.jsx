@@ -222,7 +222,7 @@ export default function ClientesView({
 
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:items-center">
         <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] max-w-xs flex-1">
+          <div className="relative min-w-55 max-w-xs flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
