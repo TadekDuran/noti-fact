@@ -39,6 +39,16 @@ export async function listarEntradasDeLote(loteId) {
   return filas ?? [];
 }
 
+/** Una entrada puntual por id. `null` si no existe. */
+export async function obtenerEntrada(id) {
+  const respuesta = await pedir(
+    `${TABLA}?select=${CAMPOS}&id=eq.${id}&limit=1`,
+  );
+  const filas = await respuesta.json();
+
+  return filas?.[0] ?? null;
+}
+
 /**
  * Alta atómica del lote y sus entradas.
  *
