@@ -40,7 +40,7 @@ async function ingresarConGoogle() {
   "use server";
   // `redirectTo` es fijo: nunca tomamos la URL de destino del cliente, así
   // no hay superficie de open redirect.
-  await signIn("google", { redirectTo: "/" });
+  await signIn("google", { redirectTo: "/clientes" });
 }
 
 async function MensajeDeError({ searchParams }) {

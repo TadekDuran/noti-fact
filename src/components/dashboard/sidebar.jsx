@@ -1,11 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { PanelLeft, PanelLeftClose } from 'lucide-react';
 
 export default function Sidebar({
   modules,
   activeModule,
-  onSelect,
   collapsed,
   onToggle,
 }) {
@@ -59,10 +59,9 @@ export default function Sidebar({
           const isActive = activeModule === module.id;
 
           return (
-            <button
+            <Link
               key={module.id}
-              type="button"
-              onClick={() => onSelect(module.id)}
+              href={module.href}
               title={module.label}
               aria-current={isActive ? 'page' : undefined}
               className={`flex shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors md:w-full ${
@@ -85,7 +84,7 @@ export default function Sidebar({
                   {module.badge}
                 </span>
               ) : null}
-            </button>
+            </Link>
           );
         })}
       </nav>

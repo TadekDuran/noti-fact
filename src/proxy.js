@@ -16,7 +16,7 @@ export const proxy = auth((req) => {
 
   if (esPaginaDeLogin) {
     // Con sesión activa no tiene sentido ver el login.
-    if (estaLogueado) return NextResponse.redirect(new URL("/", nextUrl));
+    if (estaLogueado) return NextResponse.redirect(new URL("/clientes", nextUrl));
     return NextResponse.next();
   }
 
