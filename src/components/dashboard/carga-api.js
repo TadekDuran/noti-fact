@@ -203,6 +203,39 @@ export async function importarClientes(planilla) {
 }
 
 /**
+ * Entradas de un lote (o del último si no se indica).
+ *
+ * Cada entrada trae la identidad del comprobante, el estado, el contacto
+ * principal y `pdf_cargado`, que es lo que habilita el botón de ver el PDF.
+ */
+export async function listarEntradas({ lote = null } = {}) {
+  const parametros = new URLSearchParams();
+
+  if (lote !== null && lote !== undefined && String(lote).trim() !== '') {
+    parametros.set('lote', String(lote).trim());
+  }
+
+  const query = parametros.toString();
+  const respuesta = await fetch(
+    `/api/entradas${query ? `?${query}` : ''}`,
+  );
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ??
+        `No se pudieron cargar las entradas (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    lote: cuerpo?.lote ?? null,
+    total: cuerpo?.total ?? 0,
+    entradas: Array.isArray(cuerpo?.entradas) ? cuerpo.entradas : [],
+  };
+}
+
+/**
  * Resumen de entradas del último lote (o del lote pedido).
  *
  * Devuelve `{ lote, total, pendientes, notificadas, porCliente }`. `porCliente`

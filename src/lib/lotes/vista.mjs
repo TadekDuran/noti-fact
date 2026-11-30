@@ -9,9 +9,11 @@
 
 export function mapearLogLote(log = {}) {
   const comprobantes = Number(log?.resumen?.comprobantes);
+  const loteId = Number(log?.id);
 
   return {
     id: `Lote #${log?.id ?? "—"}`,
+    loteId: Number.isSafeInteger(loteId) && loteId > 0 ? loteId : null,
     archivo: log?.archivo || "Sin archivo",
     registros: Number.isFinite(comprobantes) ? comprobantes : 0,
     usuario: log?.actor_email || "—",

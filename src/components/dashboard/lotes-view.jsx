@@ -52,6 +52,7 @@ export default function LotesView({
   extractedPdfs = [],
   onRetry,
   onOpenUpload,
+  onOpenLote,
 }) {
   return (
     <div className="space-y-4">
@@ -221,9 +222,21 @@ export default function LotesView({
                     </p>
                   </div>
 
-                  <p className="font-mono text-xs font-medium text-zinc-900 dark:text-zinc-50">
-                    {batch.registros} comprobantes procesados
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-mono text-xs font-medium text-zinc-900 dark:text-zinc-50">
+                      {batch.registros} comprobantes procesados
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={FileText}
+                      onClick={() => onOpenLote?.(batch)}
+                      disabled={!batch.loteId}
+                      title="Ver los comprobantes del lote y abrir sus PDFs"
+                    >
+                      Ver comprobantes
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

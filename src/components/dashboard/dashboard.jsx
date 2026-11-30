@@ -13,6 +13,7 @@ import {
   extraerPdfs,
   importarClientes,
   listarClientes,
+  listarEntradas,
   listarLotes,
   listarResumenEntradas,
   procesarLote,
@@ -20,6 +21,7 @@ import {
 import Sidebar from './sidebar';
 import Topbar from './topbar';
 import ClientesView from './clientes-view';
+import LoteDetalle from './lote-detalle';
 import LotesView from './lotes-view';
 import UploadDialog from './upload-dialog';
 import { Toast } from './ui';
@@ -89,6 +91,8 @@ export default function Dashboard({ user }) {
   const [uploadProgress, setUploadProgress] = useState(null);
   const [importandoCartera, setImportandoCartera] = useState(false);
 
+  const [loteAbierto, setLoteAbierto] = useState(null);
+
   const [toast, setToast] = useState(null);
 
   const cargarLotes = useCallback(async () => {
@@ -133,6 +137,37 @@ export default function Dashboard({ user }) {
     setBatchesError(null);
     cargarLotes();
   }
+
+  const abrirLote = useCallback(async (batch) => {
+    if (!batch?.loteId) return;
+
+    setLoteAbierto({
+      lote: batch,
+      entradas: [],
+      status: 'loading',
+      error: null,
+    });
+
+    try {
+      const { entradas } = await listarEntradas({ lote: batch.loteId });
+      setLoteAbierto((actual) =>
+        actual?.lote?.loteId === batch.loteId
+          ? { ...actual, entradas, status: 'ready', error: null }
+          : actual,
+      );
+    } catch (falla) {
+      setLoteAbierto((actual) =>
+        actual?.lote?.loteId === batch.loteId
+          ? {
+              ...actual,
+              status: 'error',
+              error:
+                falla?.message ?? 'No se pudieron cargar los comprobantes.',
+            }
+          : actual,
+      );
+    }
+  }, []);
 
   const cargarClientes = useCallback(async () => {
     try {
@@ -301,6 +336,7 @@ export default function Dashboard({ user }) {
               extractedPdfs={extractedPdfs}
               onRetry={reintentarLotes}
               onOpenUpload={() => setUploadOpen(true)}
+              onOpenLote={abrirLote}
             />
           ) : null}
         </main>
@@ -325,6 +361,16 @@ export default function Dashboard({ user }) {
           if (!uploading) setUploadOpen(false);
         }}
         onConfirm={handleUploadConfirm}
+      />
+
+      <LoteDetalle
+        open={Boolean(loteAbierto)}
+        lote={loteAbierto?.lote ?? null}
+        entradas={loteAbierto?.entradas ?? []}
+        status={loteAbierto?.status ?? 'loading'}
+        error={loteAbierto?.error ?? null}
+        onClose={() => setLoteAbierto(null)}
+        onRetry={() => abrirLote(loteAbierto?.lote)}
       />
 
       <Toast toast={toast} />

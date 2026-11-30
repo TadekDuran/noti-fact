@@ -24,6 +24,7 @@ test("una fila de lotes_carga se traduce a la forma de la vista", () => {
 
   assert.deepEqual(lote, {
     id: "Lote #2",
+    loteId: 2,
     archivo: "pendientes.xlsx",
     registros: 145,
     usuario: "admin@estudio.com",
@@ -115,4 +116,27 @@ test("mapearPdfExtraido marca en revisión o error cuando no se identifica", () 
 
   assert.equal(conError.estado, "error");
   assert.equal(conError.detalle, "No se pudo leer el PDF");
+});
+
+test("loteId queda nulo sin id y numérico cuando la fila lo trae", () => {
+  assert.equal(mapearLogLote({}).loteId, null);
+  assert.equal(mapearLogLote({ id: null }).loteId, null);
+  assert.equal(mapearLogLote({ id: 7 }).loteId, 7);
+});
+
+test("loteId no altera el resto de la forma", () => {
+  const { loteId, ...resto } = mapearLogLote({
+    id: 2,
+    archivo: "a.xlsx",
+    resumen: { comprobantes: 1 },
+  });
+
+  assert.equal(loteId, 2);
+  assert.deepEqual(resto, {
+    id: "Lote #2",
+    archivo: "a.xlsx",
+    registros: 1,
+    usuario: "—",
+    creadoEn: null,
+  });
 });
