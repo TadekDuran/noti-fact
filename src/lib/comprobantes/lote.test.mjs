@@ -370,6 +370,47 @@ test("el consumidor final no se da de alta en la cartera", () => {
   assert.equal(lote.resumen.clientesNuevos, 1);
 });
 
+test("el consumidor final se ignora entero: sin paquete, entrada ni alta", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ cliente_codigo: "10000", razon_social: "CONSUMIDOR FINAL" }),
+      comprobante({
+        cliente_codigo: "20002",
+        numero: 2,
+        razon_social: "CLIENTE REAL S.A.",
+      }),
+    ],
+    archivos: [archivo({ numero: 2, storage_path: "FEA/2.pdf" })],
+  });
+
+  assert.equal(lote.resumen.consumidorFinal, 1);
+  assert.equal(lote.resumen.comprobantes, 1);
+  assert.equal(lote.resumen.entradas, 1);
+  assert.deepEqual(
+    lote.paquetes.map((paquete) => paquete.cliente_codigo),
+    ["20002"],
+  );
+  assert.deepEqual(
+    lote.entradas.map((entrada) => entrada.nro_cliente),
+    [20002],
+  );
+  assert.deepEqual(lote.clientesNuevos, [
+    { nro_cliente: 20002, razon_social: "CLIENTE REAL S.A." },
+  ]);
+});
+
+test("un consumidor final guardado en la cartera no se reporta como contacto sin comprobante", () => {
+  const lote = armarLote({
+    validas: [comprobante({ cliente_codigo: "20002", numero: 2 })],
+    contactos: {
+      "10000": { razon_social: "CONSUMIDOR FINAL", emails: [], telefonos: [] },
+    },
+  });
+
+  assert.deepEqual(lote.contactosSinComprobante, []);
+  assert.equal(lote.resumen.contactosSinComprobante, 0);
+});
+
 test("los clientes nuevos no llevan contactos: el lote solo aporta código y razón social", () => {
   const lote = armarLote({ validas: [comprobante()] });
 

@@ -18,15 +18,21 @@
  *      cuál corresponde es adjuntar el documento equivocado.
  *   3. Un PDF que no cruza con ningún comprobante se reporta. Nunca se descarta:
  *      puede ser un comprobante que el export no trajo.
+ *   4. El Consumidor Final no es un cliente: se ignora entero y se cuenta aparte.
  */
 
 import { normalizarNumero } from "./identity.mjs";
 
 /**
  * Código del "Consumidor Final": no es un cliente real y no hay a quién
- * notificarle, así que el lote nunca lo da de alta en la cartera.
+ * notificarle. El lote lo ignora entero: no genera paquete, ni entrada, ni alta
+ * en la cartera. Se cuenta aparte para no descartarlo en silencio.
  */
 const CODIGO_CONSUMIDOR_FINAL = 10000;
+
+function esConsumidorFinal(comprobante) {
+  return Number(comprobante.cliente_codigo) === CODIGO_CONSUMIDOR_FINAL;
+}
 
 function clave(codigo, numero) {
   return `${codigo}/${numero}`;
@@ -77,10 +83,17 @@ export function armarLote({
   archivos = [],
   contactos = null,
 } = {}) {
+  // --- 0. Consumidor Final ---------------------------------------------------
+
+  // No es un cliente: se ignora antes de agrupar, persistir o contar. No entra
+  // en paquetes, entradas, contactos ni altas de cartera.
+  const consumidorFinal = validas.filter(esConsumidorFinal);
+  const delLote = validas.filter((comprobante) => !esConsumidorFinal(comprobante));
+
   // --- 1. Identidades repetidas dentro de la planilla ------------------------
 
   const ocurrencias = new Map();
-  for (const comprobante of validas) {
+  for (const comprobante of delLote) {
     const k = clave(comprobante.codigo, comprobante.numero);
     ocurrencias.set(k, (ocurrencias.get(k) ?? 0) + 1);
   }
@@ -92,7 +105,7 @@ export function armarLote({
     duplicadas.push({ codigo, numero: Number(numero), cantidad });
   }
 
-  const unicas = validas.filter(
+  const unicas = delLote.filter(
     (comprobante) => (ocurrencias.get(clave(comprobante.codigo, comprobante.numero)) ?? 0) < 2,
   );
 
@@ -248,11 +261,15 @@ export function armarLote({
     }));
 
   const codigosEnPlanilla = new Set(
-    validas.map((comprobante) => String(comprobante.cliente_codigo)),
+    delLote.map((comprobante) => String(comprobante.cliente_codigo)),
   );
 
   const contactosSinComprobante = entradasContactos(contactos)
-    .filter(([codigo]) => !codigosEnPlanilla.has(String(codigo)))
+    .filter(
+      ([codigo]) =>
+        Number(codigo) !== CODIGO_CONSUMIDOR_FINAL &&
+        !codigosEnPlanilla.has(String(codigo)),
+    )
     .map(([codigo, contacto]) => ({
       nro_cliente: Number(codigo),
       razon_social: contacto?.razon_social ?? null,
@@ -268,18 +285,13 @@ export function armarLote({
   // razón social de la planilla, igual que el paquete.
   const clientesPorCodigo = new Map();
 
-  for (const comprobante of validas) {
+  for (const comprobante of delLote) {
     const codigo = String(comprobante.cliente_codigo);
-    const nroCliente = Number(codigo);
-
-    // El consumidor final existe en la planilla pero no es un cliente: no hay
-    // a quién notificarle y no debe ensuciar la cartera.
-    if (nroCliente === CODIGO_CONSUMIDOR_FINAL) continue;
     if (contactoDe(contactos, codigo)) continue;
     if (clientesPorCodigo.has(codigo)) continue;
 
     clientesPorCodigo.set(codigo, {
-      nro_cliente: nroCliente,
+      nro_cliente: Number(codigo),
       razon_social: comprobante.razon_social,
     });
   }
@@ -331,6 +343,7 @@ export function armarLote({
       sinContacto: sinContacto.length,
       contactosSinComprobante: contactosSinComprobante.length,
       clientesNuevos: clientesNuevos.length,
+      consumidorFinal: consumidorFinal.length,
     },
     paquetes,
     entradas,
