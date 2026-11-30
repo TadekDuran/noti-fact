@@ -15,6 +15,7 @@ import {
 import {
   CANALES_CLIENTE,
   filtrarClientes,
+  listarPendientesFueraDirectorio,
   resumirClientes,
 } from '@/lib/clientes/vista.mjs';
 import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
@@ -81,16 +82,11 @@ export default function ClientesView({
     [clients, busqueda, canal],
   );
 
-  const pendientesFueraDirectorio = useMemo(() => {
-    const codigos = new Set(
-      clients.map((cliente) => String(cliente.nroCliente)),
-    );
-
-    return (resumenEntradas.porCliente ?? []).filter(
-      (item) =>
-        item.pendientes > 0 && !codigos.has(String(item.nro_cliente)),
-    ).length;
-  }, [clients, resumenEntradas.porCliente]);
+  const pendientesFueraDirectorio = useMemo(
+    () =>
+      listarPendientesFueraDirectorio(clients, resumenEntradas.porCliente),
+    [clients, resumenEntradas.porCliente],
+  );
 
   const hayFiltroActivo = busqueda.trim() !== '' || canal !== 'Todos';
 
@@ -241,11 +237,24 @@ export default function ClientesView({
                 ? ` Pendientes del lote #${resumenEntradas.lote.id}.`
                 : ' Sin lotes cargados.'}
             </p>
-            {pendientesFueraDirectorio > 0 && clients.length >= total ? (
-              <p className="mt-0.5 text-[11px] text-amber-600 dark:text-amber-400">
-                {pendientesFueraDirectorio} cliente(s) con pendientes no están
-                en el directorio.
-              </p>
+            {pendientesFueraDirectorio.length > 0 && clients.length >= total ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+                <span className="font-medium">
+                  Con pendientes fuera del directorio:
+                </span>
+                {pendientesFueraDirectorio.map((item) => (
+                  <span
+                    key={String(item.nroCliente ?? item.razonSocial)}
+                    title={`${item.pendientes} pendiente(s) en el lote`}
+                    className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-700 dark:text-amber-300"
+                  >
+                    <span className="font-mono font-semibold">
+                      {item.codigo}
+                    </span>
+                    <span>{item.razonSocial}</span>
+                  </span>
+                ))}
+              </div>
             ) : null}
           </div>
           {status === 'ready' && clients.length > 0 ? (

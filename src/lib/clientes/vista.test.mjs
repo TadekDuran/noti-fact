@@ -6,6 +6,7 @@ import {
   combinarPendientes,
   filtrarClientes,
   indexarResumenPorCliente,
+  listarPendientesFueraDirectorio,
   mapearCliente,
   resumirClientes,
 } from "./vista.mjs";
@@ -162,4 +163,25 @@ test("filtrarClientes filtra por canal de contacto", () => {
     filtrarClientes(clientes, { canal: "Sin contacto" }).map((c) => c.nroCliente),
     [3],
   );
+});
+
+test("listarPendientesFueraDirectorio devuelve quiénes tienen pendientes y no están en el directorio", () => {
+  const clientes = [
+    mapearCliente(fila({ nro_cliente: 91, razon_social: "AUSTRAL TECH S.A." })),
+  ];
+  const porCliente = [
+    { nro_cliente: 91, razon_social: "AUSTRAL TECH S.A.", pendientes: 2 },
+    { nro_cliente: 320, razon_social: "METALURGICA SUR S.R.L.", pendientes: 3 },
+    { nro_cliente: 512, razon_social: "AL DIA S.A.", pendientes: 0 },
+  ];
+
+  assert.deepEqual(listarPendientesFueraDirectorio(clientes, porCliente), [
+    {
+      nroCliente: 320,
+      codigo: "#320",
+      razonSocial: "METALURGICA SUR S.R.L.",
+      pendientes: 3,
+    },
+  ]);
+  assert.deepEqual(listarPendientesFueraDirectorio(clientes, []), []);
 });

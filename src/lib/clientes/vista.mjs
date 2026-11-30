@@ -120,3 +120,33 @@ export function filtrarClientes(
     return enCodigo || enRazon || enEmails || enTelefonos;
   });
 }
+
+/**
+ * Clientes con entradas pendientes en el lote que no figuran en `public.clientes`.
+ */
+export function listarPendientesFueraDirectorio(
+  clientes = [],
+  porCliente = [],
+) {
+  const codigos = new Set(
+    (clientes ?? []).map((cliente) => String(cliente.nroCliente)),
+  );
+
+  return (porCliente ?? [])
+    .filter(
+      (item) =>
+        Number(item?.pendientes) > 0 && !codigos.has(String(item?.nro_cliente)),
+    )
+    .map((item) => {
+      const nroCliente = item.nro_cliente ?? null;
+      const razon =
+        typeof item?.razon_social === "string" ? item.razon_social.trim() : "";
+
+      return {
+        nroCliente,
+        codigo: nroCliente !== null ? `#${nroCliente}` : "—",
+        razonSocial: razon || "Sin razón social",
+        pendientes: Number(item.pendientes) || 0,
+      };
+    });
+}
