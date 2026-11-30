@@ -10,6 +10,7 @@ import {
   Phone,
   RefreshCw,
   Search,
+  Send,
   Trash2,
   UploadCloud,
   Users,
@@ -17,6 +18,9 @@ import {
 } from 'lucide-react';
 import {
   CANALES_CLIENTE,
+  ESTADOS_CLIENTE,
+  alternarSeleccionCliente,
+  alternarSeleccionTodos,
   filtrarClientes,
   listarPendientesFueraDirectorio,
   resumirClientes,
@@ -25,6 +29,7 @@ import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
 import { posicionMenu } from '@/lib/ui/menu.mjs';
 import EditarClienteDialog from './editar-cliente-dialog';
 import EliminarClienteDialog from './eliminar-cliente-dialog';
+import NotificarClientesDialog from './notificar-clientes-dialog';
 import { Button } from './ui';
 
 function SummaryMetric({
@@ -54,6 +59,36 @@ function Estado({ children }) {
   );
 }
 
+function FiltroSegmentado({ etiqueta, opciones, valor, onCambiar }) {
+  return (
+    <div
+      role="group"
+      aria-label={etiqueta}
+      className="inline-flex flex-wrap items-center rounded-md border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-800 dark:bg-zinc-900"
+    >
+      {opciones.map((opcion) => {
+        const activo = valor === opcion;
+
+        return (
+          <button
+            key={opcion}
+            type="button"
+            onClick={() => onCambiar(opcion)}
+            aria-pressed={activo}
+            className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+              activo
+                ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-50'
+                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-50'
+            }`}
+          >
+            {opcion}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 const RESUMEN_ENTRADAS_VACIO = {
   lote: null,
   total: 0,
@@ -75,14 +110,19 @@ export default function ClientesView({
   onGoToLotes,
   onSaveClient,
   onDeleteClient,
+  onNotifyClients,
 }) {
   const [busqueda, setBusqueda] = useState('');
   const [canal, setCanal] = useState('Todos');
+  const [estado, setEstado] = useState('Todos');
+  const [seleccionadosIds, setSeleccionadosIds] = useState([]);
+  const [notificarAbierto, setNotificarAbierto] = useState(false);
   const [menuFila, setMenuFila] = useState(null);
   const [editandoId, setEditandoId] = useState(null);
   const [eliminandoId, setEliminandoId] = useState(null);
 
   const inputImport = useRef(null);
+  const checkboxTodosRef = useRef(null);
 
   const resumen = useMemo(
     () => resumirClientes(clients, total),
@@ -90,9 +130,41 @@ export default function ClientesView({
   );
 
   const filtrados = useMemo(
-    () => filtrarClientes(clients, { busqueda, canal }),
-    [clients, busqueda, canal],
+    () => filtrarClientes(clients, { busqueda, canal, estado }),
+    [clients, busqueda, canal, estado],
   );
+
+  const seleccionadosSet = useMemo(
+    () => new Set(seleccionadosIds.map((id) => String(id))),
+    [seleccionadosIds],
+  );
+
+  const clientesSeleccionados = useMemo(
+    () =>
+      clients.filter((client) =>
+        seleccionadosSet.has(String(client.nroCliente)),
+      ),
+    [clients, seleccionadosSet],
+  );
+
+  const visiblesMarcados = useMemo(
+    () =>
+      filtrados.filter((client) =>
+        seleccionadosSet.has(String(client.nroCliente)),
+      ).length,
+    [filtrados, seleccionadosSet],
+  );
+
+  const todosVisiblesMarcados =
+    filtrados.length > 0 && visiblesMarcados === filtrados.length;
+  const algunosVisiblesMarcados =
+    visiblesMarcados > 0 && !todosVisiblesMarcados;
+
+  useEffect(() => {
+    if (checkboxTodosRef.current) {
+      checkboxTodosRef.current.indeterminate = algunosVisiblesMarcados;
+    }
+  }, [algunosVisiblesMarcados]);
 
   const pendientesFueraDirectorio = useMemo(
     () =>
@@ -100,7 +172,8 @@ export default function ClientesView({
     [clients, resumenEntradas.porCliente],
   );
 
-  const hayFiltroActivo = busqueda.trim() !== '' || canal !== 'Todos';
+  const hayFiltroActivo =
+    busqueda.trim() !== '' || canal !== 'Todos' || estado !== 'Todos';
 
   // Las filas se refrescan después de importar o borrar. Los diálogos y el menú
   // guardan solo el código del cliente y lo resuelven contra la lista vigente:
@@ -146,6 +219,29 @@ export default function ClientesView({
   function limpiarFiltros() {
     setBusqueda('');
     setCanal('Todos');
+    setEstado('Todos');
+  }
+
+  function toggleCliente(nroCliente) {
+    setSeleccionadosIds((actuales) =>
+      alternarSeleccionCliente(actuales, nroCliente),
+    );
+  }
+
+  function toggleTodosVisibles() {
+    setSeleccionadosIds((actuales) =>
+      alternarSeleccionTodos(actuales, filtrados),
+    );
+  }
+
+  function limpiarSeleccion() {
+    setSeleccionadosIds([]);
+  }
+
+  function handleConfirmarNotificacion(payload) {
+    setNotificarAbierto(false);
+    setSeleccionadosIds([]);
+    onNotifyClients?.(payload);
   }
 
   /**
@@ -175,8 +271,14 @@ export default function ClientesView({
     setMenuFila(null);
     if (!client) return;
 
-    if (accion === 'editar') setEditandoId(client.nroCliente);
-    else setEliminandoId(client.nroCliente);
+    if (accion === 'notificar') {
+      setSeleccionadosIds([client.nroCliente]);
+      setNotificarAbierto(true);
+    } else if (accion === 'editar') {
+      setEditandoId(client.nroCliente);
+    } else {
+      setEliminandoId(client.nroCliente);
+    }
   }
 
   return (
@@ -248,27 +350,19 @@ export default function ClientesView({
             ) : null}
           </div>
 
-          <div className="inline-flex flex-wrap items-center rounded-md border border-zinc-200 bg-zinc-50 p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
-            {CANALES_CLIENTE.map((opcion) => {
-              const activo = canal === opcion;
+          <FiltroSegmentado
+            etiqueta="Filtrar por canal de contacto"
+            opciones={CANALES_CLIENTE}
+            valor={canal}
+            onCambiar={setCanal}
+          />
 
-              return (
-                <button
-                  key={opcion}
-                  type="button"
-                  onClick={() => setCanal(opcion)}
-                  aria-pressed={activo}
-                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-                    activo
-                      ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-50'
-                      : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-50'
-                  }`}
-                >
-                  {opcion}
-                </button>
-              );
-            })}
-          </div>
+          <FiltroSegmentado
+            etiqueta="Filtrar por estado"
+            opciones={ESTADOS_CLIENTE}
+            valor={estado}
+            onCambiar={setEstado}
+          />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -341,11 +435,38 @@ export default function ClientesView({
               </div>
             ) : null}
           </div>
-          {status === 'ready' && clients.length > 0 ? (
-            <span className="font-mono text-xs text-zinc-500">
-              {filtrados.length} de {clients.length}
-            </span>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {clientesSeleccionados.length > 0 ? (
+              <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
+                <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                  {clientesSeleccionados.length === 1
+                    ? '1 seleccionado'
+                    : `${clientesSeleccionados.length} seleccionados`}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={limpiarSeleccion}
+                  className="h-6 px-2 text-[11px]"
+                >
+                  Limpiar
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={Send}
+                  onClick={() => setNotificarAbierto(true)}
+                >
+                  Notificar
+                </Button>
+              </div>
+            ) : null}
+            {status === 'ready' && clients.length > 0 ? (
+              <span className="font-mono text-xs text-zinc-500">
+                {filtrados.length} de {clients.length}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         {status === 'loading' ? (
@@ -392,25 +513,62 @@ export default function ClientesView({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+              <table className="w-full min-w-190 table-fixed border-collapse text-left">
+                <colgroup>
+                  <col className="w-11" />
+                  <col className="w-24" />
+                  <col />
+                  <col className="w-44" />
+                  <col className="w-36" />
+                  <col className="w-36" />
+                  <col className="w-24" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800">
-                    <th className="px-4 py-2.5">Código</th>
+                    <th className="px-4 py-2.5">
+                      <input
+                        ref={checkboxTodosRef}
+                        type="checkbox"
+                        checked={todosVisiblesMarcados}
+                        onChange={toggleTodosVisibles}
+                        aria-label="Seleccionar todos los clientes visibles"
+                        className="h-3.5 w-3.5 rounded border-zinc-300 accent-zinc-900 dark:border-zinc-700 dark:accent-zinc-100"
+                      />
+                    </th>
+                    <th className="px-3 py-2.5">Código</th>
                     <th className="px-3 py-2.5">Razón social</th>
                     <th className="px-3 py-2.5">Correos electrónicos</th>
                     <th className="px-3 py-2.5">Teléfonos</th>
-                    <th className="px-3 py-2.5">Pendientes</th>
-                    <th className="px-4 py-2.5 text-right">Canales</th>
+                    <th className="px-3 py-2.5">Estado</th>
                     <th className="px-4 py-2.5 text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtrados.map((client) => (
+                  {filtrados.map((client) => {
+                    const seleccionado = seleccionadosSet.has(
+                      String(client.nroCliente),
+                    );
+
+                    return (
                     <tr
                       key={client.nroCliente}
-                      className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-900"
+                      className={`border-b border-zinc-100 transition-colors last:border-b-0 dark:border-zinc-900 ${
+                        seleccionado
+                          ? 'bg-zinc-50/90 dark:bg-zinc-900/50'
+                          : ''
+                      }`}
                     >
                       <td className="px-4 py-3 align-top">
+                        <input
+                          type="checkbox"
+                          checked={seleccionado}
+                          onChange={() => toggleCliente(client.nroCliente)}
+                          aria-label={`Seleccionar ${client.razonSocial}`}
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-300 accent-zinc-900 dark:border-zinc-700 dark:accent-zinc-100"
+                        />
+                      </td>
+
+                      <td className="px-3 py-3 align-top">
                         <span className="inline-flex whitespace-nowrap rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
                           {client.codigo}
                         </span>
@@ -418,7 +576,10 @@ export default function ClientesView({
 
                       <td className="px-3 py-3 align-top">
                         {client.nroCliente === null ? (
-                          <p className="text-[13px] font-medium text-zinc-900 dark:text-zinc-50">
+                          <p
+                          title={client.razonSocial}
+                          className="truncate text-[13px] font-medium text-zinc-900 dark:text-zinc-50"
+                        >
                             {client.razonSocial}
                           </p>
                         ) : (
@@ -434,20 +595,9 @@ export default function ClientesView({
 
                       <td className="px-3 py-3 align-top">
                         {client.tieneEmail ? (
-                          <div className="flex flex-col items-start gap-1">
-                            {client.emails.map((email) => (
-                              <span
-                                key={email}
-                                className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-700 dark:text-zinc-300"
-                              >
-                                <Mail
-                                  aria-hidden="true"
-                                  className="h-3 w-3 shrink-0 text-zinc-400"
-                                />
-                                {email}
-                              </span>
-                            ))}
-                          </div>
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            {`Correo${client.emails.length === 1 ? '' : 's'} (${client.emails.length})`}
+                          </span>
                         ) : (
                           <span className="text-xs text-zinc-400 dark:text-zinc-600">
                             Sin correo
@@ -457,20 +607,9 @@ export default function ClientesView({
 
                       <td className="px-3 py-3 align-top">
                         {client.tieneTelefono ? (
-                          <div className="flex flex-col items-start gap-1">
-                            {client.telefonos.map((telefono) => (
-                              <span
-                                key={telefono}
-                                className="inline-flex items-center gap-1.5 font-mono text-xs text-zinc-700 dark:text-zinc-300"
-                              >
-                                <Phone
-                                  aria-hidden="true"
-                                  className="h-3 w-3 shrink-0 text-zinc-400"
-                                />
-                                {telefono}
-                              </span>
-                            ))}
-                          </div>
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                            {`Teléfono${client.telefonos.length === 1 ? '' : 's'} (${client.telefonos.length})`}
+                          </span>
                         ) : (
                           <span className="text-xs text-zinc-400 dark:text-zinc-600">
                             Sin teléfono
@@ -495,27 +634,6 @@ export default function ClientesView({
                       </td>
 
                       <td className="px-4 py-3 text-right align-top">
-                        {client.tieneContacto ? (
-                          <div className="inline-flex flex-wrap justify-end gap-1">
-                            {client.tieneEmail ? (
-                              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                                Correo ({client.emails.length})
-                              </span>
-                            ) : null}
-                            {client.tieneTelefono ? (
-                              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                                Teléfono ({client.telefonos.length})
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                            Sin contacto
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="px-4 py-3 text-right align-top">
                         <button
                           type="button"
                           onClick={(event) => alternarMenu(client, event)}
@@ -535,7 +653,8 @@ export default function ClientesView({
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -564,6 +683,15 @@ export default function ClientesView({
             <button
               type="button"
               role="menuitem"
+              onClick={() => accionMenu('notificar')}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-zinc-900 transition-colors hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-900"
+            >
+              <Send aria-hidden="true" className="h-3.5 w-3.5 text-zinc-500" />
+              Notificar cliente
+            </button>
+            <button
+              type="button"
+              role="menuitem"
               onClick={() => accionMenu('editar')}
               className="flex w-full items-center gap-2 px-3 py-1.5 text-xs text-zinc-900 transition-colors hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-900"
             >
@@ -583,6 +711,14 @@ export default function ClientesView({
           </div>
         </>
       ) : null}
+
+      <NotificarClientesDialog
+        key={`notificar-${notificarAbierto ? 'abierto' : 'cerrado'}`}
+        open={notificarAbierto}
+        clients={clientesSeleccionados}
+        onClose={() => setNotificarAbierto(false)}
+        onConfirm={handleConfirmarNotificacion}
+      />
 
       <EditarClienteDialog
         key={`editar-${editandoId ?? 'ninguno'}`}

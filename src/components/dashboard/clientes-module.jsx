@@ -155,6 +155,24 @@ export default function ClientesModule() {
   }
 
   /**
+   * Confirmación del diálogo de notificación masiva. Hoy es vista previa: no
+   * envía nada, solo informa qué se habría mandado y por qué canal.
+   */
+  function handleNotificarClientes({ canal, resumen }) {
+    const etiquetasCanal = {
+      ambos: 'correo y teléfono',
+      email: 'correo electrónico',
+      telefono: 'teléfono',
+    };
+    const canalTexto = etiquetasCanal[canal] ?? canal;
+    const cantidad = resumen?.alcanzables ?? 0;
+
+    showToast(
+      `Notificación preparada por ${canalTexto} para ${cantidad} cliente${cantidad === 1 ? '' : 's'} (vista previa).`,
+    );
+  }
+
+  /**
    * Primer paso de la importación: lee la planilla y cuenta qué cambiaría, sin
    * escribir. El diálogo de confirmación muestra esos números y recién ahí se
    * dispara la importación real.
@@ -229,6 +247,7 @@ export default function ClientesModule() {
         onGoToLotes={() => router.push('/lotes')}
         onSaveClient={handleGuardarCliente}
         onDeleteClient={handleEliminarCliente}
+        onNotifyClients={handleNotificarClientes}
       />
 
       <ConfirmarImportacionDialog
