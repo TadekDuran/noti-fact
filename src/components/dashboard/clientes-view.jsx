@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Clock,
@@ -21,6 +21,7 @@ import {
   resumirClientes,
 } from '@/lib/clientes/vista.mjs';
 import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
+import { posicionMenu } from '@/lib/ui/menu.mjs';
 import EditarClienteDialog from './editar-cliente-dialog';
 import EliminarClienteDialog from './eliminar-cliente-dialog';
 import { Button } from './ui';
@@ -76,8 +77,8 @@ export default function ClientesView({
   const [busqueda, setBusqueda] = useState('');
   const [canal, setCanal] = useState('Todos');
   const [menuFila, setMenuFila] = useState(null);
-  const [clienteEditando, setClienteEditando] = useState(null);
-  const [clienteAEliminar, setClienteAEliminar] = useState(null);
+  const [editandoId, setEditandoId] = useState(null);
+  const [eliminandoId, setEliminandoId] = useState(null);
 
   const inputImport = useRef(null);
 
@@ -99,14 +100,56 @@ export default function ClientesView({
 
   const hayFiltroActivo = busqueda.trim() !== '' || canal !== 'Todos';
 
+  // Las filas se refrescan después de importar o borrar. Los diálogos y el menú
+  // guardan solo el código del cliente y lo resuelven contra la lista vigente:
+  // nunca muestran datos de una fila que ya no existe.
+  const menuCliente = menuFila
+    ? (clients.find((item) => item.nroCliente === menuFila.nroCliente) ?? null)
+    : null;
+
+  const clienteEditando =
+    editandoId === null
+      ? null
+      : (clients.find((item) => item.nroCliente === editandoId) ?? null);
+
+  const clienteAEliminar =
+    eliminandoId === null
+      ? null
+      : (clients.find((item) => item.nroCliente === eliminandoId) ?? null);
+
+  // El menú se posiciona con coordenadas fijas: si la página se mueve o cambia
+  // de tamaño, quedaría desalineado. Se cierra en cualquiera de esos casos.
+  useEffect(() => {
+    if (!menuFila) return undefined;
+
+    function cerrar() {
+      setMenuFila(null);
+    }
+
+    function alPresionar(event) {
+      if (event.key === 'Escape') cerrar();
+    }
+
+    window.addEventListener('resize', cerrar);
+    window.addEventListener('scroll', cerrar, true);
+    window.addEventListener('keydown', alPresionar);
+
+    return () => {
+      window.removeEventListener('resize', cerrar);
+      window.removeEventListener('scroll', cerrar, true);
+      window.removeEventListener('keydown', alPresionar);
+    };
+  }, [menuFila]);
+
   function limpiarFiltros() {
     setBusqueda('');
     setCanal('Todos');
   }
 
   /**
-   * Menú de acciones de una fila, posicionado junto al botón. Se cierra al
-   * tocar afuera, al elegir una acción o al abrir uno de los diálogos.
+   * Menú de acciones de una fila, posicionado junto al botón y siempre dentro
+   * de la ventana. Se cierra al tocar afuera, al elegir una acción o al abrir
+   * uno de los diálogos.
    */
   function alternarMenu(client, event) {
     event.stopPropagation();
@@ -116,30 +159,22 @@ export default function ClientesView({
       return;
     }
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const ancho = 184;
-    const alto = 84;
-    const left = Math.max(
-      8,
-      Math.min(rect.right - ancho, window.innerWidth - ancho - 8),
-    );
-    const top =
-      rect.bottom + 4 + alto > window.innerHeight
-        ? rect.top - alto - 4
-        : rect.bottom + 4;
+    const posicion = posicionMenu(event.currentTarget.getBoundingClientRect(), {
+      anchoVentana: window.innerWidth,
+      altoVentana: window.innerHeight,
+    });
 
-    setMenuFila({ nroCliente: client.nroCliente, top, left });
+    setMenuFila({ nroCliente: client.nroCliente, ...posicion });
   }
 
   function accionMenu(accion) {
-    const client =
-      clients.find((item) => item.nroCliente === menuFila?.nroCliente) ?? null;
+    const client = menuCliente;
 
     setMenuFila(null);
     if (!client) return;
 
-    if (accion === 'editar') setClienteEditando(client);
-    else setClienteAEliminar(client);
+    if (accion === 'editar') setEditandoId(client.nroCliente);
+    else setEliminandoId(client.nroCliente);
   }
 
   return (
@@ -502,7 +537,7 @@ export default function ClientesView({
         )}
       </div>
 
-      {menuFila ? (
+      {menuCliente ? (
         <>
           <div
             aria-hidden="true"
@@ -538,16 +573,16 @@ export default function ClientesView({
       ) : null}
 
       <EditarClienteDialog
-        key={`editar-${clienteEditando?.nroCliente ?? 'ninguno'}`}
+        key={`editar-${editandoId ?? 'ninguno'}`}
         client={clienteEditando}
-        onClose={() => setClienteEditando(null)}
+        onClose={() => setEditandoId(null)}
         onSave={onSaveClient}
       />
 
       <EliminarClienteDialog
-        key={`eliminar-${clienteAEliminar?.nroCliente ?? 'ninguno'}`}
+        key={`eliminar-${eliminandoId ?? 'ninguno'}`}
         client={clienteAEliminar}
-        onClose={() => setClienteAEliminar(null)}
+        onClose={() => setEliminandoId(null)}
         onDelete={onDeleteClient}
       />
     </>

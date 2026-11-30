@@ -18,20 +18,21 @@ function Metrica({ label, value, tone }) {
 /**
  * Confirmación previa a importar la cartera.
  *
- * Los números vienen del preview (`?preview=1`), que comparó la planilla contra
- * la base sin escribir. Confirmar ejecuta la importación real; cancelar descarta
- * el archivo elegido y no toca nada.
+ * `preview` es `{ archivo, resumen }`, con los números del preview
+ * (`?preview=1`), que comparó la planilla contra la base sin escribir.
+ * Confirmar ejecuta la importación real; cancelar descarta el archivo elegido y
+ * no toca nada.
  */
 export default function ConfirmarImportacionDialog({
-  open,
-  resumen,
+  preview,
   busy = false,
   error = null,
   onClose,
   onConfirm,
 }) {
-  if (!open || !resumen) return null;
+  if (!preview?.resumen) return null;
 
+  const resumen = preview.resumen;
   const { mensaje, puedeImportar } = mensajeConfirmacionImportacion(resumen);
   const rechazados = resumen.rechazados?.length ?? 0;
   const duplicados = resumen.duplicados?.length ?? 0;

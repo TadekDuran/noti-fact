@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 const BUTTON_BASE =
@@ -57,22 +57,43 @@ export function Dialog({
   footer,
   maxWidth = 'max-w-lg',
 }) {
+  const onCloseRef = useRef(onClose);
+
+  // Mantiene la referencia fresca sin volver a suscribir el listener en cada
+  // render del padre.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
   useEffect(() => {
     if (!open) return undefined;
 
     function handleKeyDown(event) {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     }
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open]);
+
+  // Bloquea el scroll del fondo mientras el diálogo está abierto: sin esto la
+  // página de atrás se mueve y el modal parece quedar descolgado.
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = anterior;
+    };
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div

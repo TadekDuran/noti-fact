@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { UploadCloud, Users } from 'lucide-react';
 import {
   combinarPendientes,
@@ -97,6 +97,12 @@ export default function Dashboard({ user }) {
   const [previsualizandoCartera, setPrevisualizandoCartera] = useState(false);
   const [importPreview, setImportPreview] = useState(null);
   const [importError, setImportError] = useState(null);
+
+  // Guardas sincrónicas: dos eventos seguidos (doble clic, dos `change` de
+  // archivo) llegan antes de que React aplique el estado, así que además del
+  // estado se usa un ref para no pisar una operación en curso.
+  const importandoRef = useRef(false);
+  const previsualizandoRef = useRef(false);
 
   const [loteAbierto, setLoteAbierto] = useState(null);
 
@@ -264,30 +270,40 @@ export default function Dashboard({ user }) {
    * dispara la importación real.
    */
   async function handleImportarCartera(archivo) {
-    if (!archivo || importandoCartera || previsualizandoCartera) return;
+    if (!archivo) return;
 
+    if (previsualizandoRef.current || importandoRef.current) {
+      showToast('Ya hay una operación de cartera en curso.', 'warning');
+      return;
+    }
+
+    previsualizandoRef.current = true;
     setPrevisualizandoCartera(true);
     setImportError(null);
+    setImportPreview(null);
 
     try {
       const resumen = await previsualizarImportacion(archivo);
       setImportPreview({ archivo, resumen });
     } catch (falla) {
+      setImportPreview(null);
       showToast(falla?.message ?? 'No se pudo leer la planilla.', 'warning');
     } finally {
+      previsualizandoRef.current = false;
       setPrevisualizandoCartera(false);
     }
   }
 
   function cerrarConfirmacionImportacion() {
-    if (importandoCartera) return;
+    if (importandoRef.current) return;
     setImportPreview(null);
     setImportError(null);
   }
 
   async function confirmarImportacion() {
-    if (!importPreview || importandoCartera) return;
+    if (!importPreview || importandoRef.current) return;
 
+    importandoRef.current = true;
     setImportandoCartera(true);
     setImportError(null);
 
@@ -302,6 +318,7 @@ export default function Dashboard({ user }) {
         falla?.message ?? 'No se pudo importar la cartera.',
       );
     } finally {
+      importandoRef.current = false;
       setImportandoCartera(false);
     }
   }
@@ -422,8 +439,7 @@ export default function Dashboard({ user }) {
       />
 
       <ConfirmarImportacionDialog
-        open={Boolean(importPreview)}
-        resumen={importPreview?.resumen ?? null}
+        preview={importPreview}
         busy={importandoCartera}
         error={importError}
         onClose={cerrarConfirmacionImportacion}

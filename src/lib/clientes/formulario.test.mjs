@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { normalizarCambios } from "./edicion.mjs";
 import { cambiosDeCliente, listaDesdeTexto } from "./formulario.mjs";
 
 test("listaDesdeTexto separa por coma, punto y coma o salto de línea", () => {
@@ -75,5 +76,44 @@ test("la razón social es obligatoria y se recorta", () => {
         { razonSocial: "   ", emailsTexto: "", telefonosTexto: "" },
       ),
     /razón social/i,
+  );
+});
+
+test("vaciar la única lista envía [] y el servidor la deja vacía", () => {
+  const cambios = cambiosDeCliente(
+    {
+      razonSocial: "AUSTRAL",
+      emails: ["a@b.com"],
+      telefonos: ["5491151022658"],
+    },
+    {
+      razonSocial: "AUSTRAL",
+      emailsTexto: "",
+      telefonosTexto: "5491151022658",
+    },
+  );
+
+  assert.deepEqual(cambios, { emails: [] });
+  assert.deepEqual(normalizarCambios(cambios), { emails: [] });
+});
+
+test("un contacto inválido viaja al servidor y vuelve con mensaje accionable", () => {
+  const cambios = cambiosDeCliente(
+    {
+      razonSocial: "AUSTRAL",
+      emails: ["a@b.com"],
+      telefonos: ["5491151022658"],
+    },
+    {
+      razonSocial: "AUSTRAL",
+      emailsTexto: "no-es-mail",
+      telefonosTexto: "5491151022658",
+    },
+  );
+
+  assert.deepEqual(cambios, { emails: ["no-es-mail"] });
+  assert.throws(
+    () => normalizarCambios(cambios),
+    /'emails' tiene un email inválido/,
   );
 });
