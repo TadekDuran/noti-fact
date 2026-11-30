@@ -22,6 +22,12 @@
 
 import { normalizarNumero } from "./identity.mjs";
 
+/**
+ * Código del "Consumidor Final": no es un cliente real y no hay a quién
+ * notificarle, así que el lote nunca lo da de alta en la cartera.
+ */
+const CODIGO_CONSUMIDOR_FINAL = 10000;
+
 function clave(codigo, numero) {
   return `${codigo}/${numero}`;
 }
@@ -253,7 +259,36 @@ export function armarLote({
     }))
     .sort((a, b) => a.nro_cliente - b.nro_cliente);
 
-  // --- 7. Archivos que no cruzan con la planilla ----------------------------
+  // --- 7. Clientes que el lote aporta a la cartera ---------------------------
+
+  // El lote también es fuente de datos de `public.clientes`: un cliente que
+  // aparece en la planilla y todavía no está en la cartera se crea con su código
+  // y su razón social. Sin contactos: emails y teléfonos llegan por la planilla
+  // de cartera. Un cliente repetido se propone una sola vez y manda la primera
+  // razón social de la planilla, igual que el paquete.
+  const clientesPorCodigo = new Map();
+
+  for (const comprobante of validas) {
+    const codigo = String(comprobante.cliente_codigo);
+    const nroCliente = Number(codigo);
+
+    // El consumidor final existe en la planilla pero no es un cliente: no hay
+    // a quién notificarle y no debe ensuciar la cartera.
+    if (nroCliente === CODIGO_CONSUMIDOR_FINAL) continue;
+    if (contactoDe(contactos, codigo)) continue;
+    if (clientesPorCodigo.has(codigo)) continue;
+
+    clientesPorCodigo.set(codigo, {
+      nro_cliente: nroCliente,
+      razon_social: comprobante.razon_social,
+    });
+  }
+
+  const clientesNuevos = [...clientesPorCodigo.values()].sort(
+    (a, b) => a.nro_cliente - b.nro_cliente,
+  );
+
+  // --- 8. Archivos que no cruzan con la planilla ----------------------------
 
   const identidadesPlanilla = new Set(
     unicas.map((comprobante) => clave(comprobante.codigo, comprobante.numero)),
@@ -274,7 +309,7 @@ export function armarLote({
     });
   }
 
-  // --- 8. Resumen -----------------------------------------------------------
+  // --- 9. Resumen -----------------------------------------------------------
 
   return {
     resumen: {
@@ -295,9 +330,11 @@ export function armarLote({
       paquetesConContacto: paquetes.filter((paquete) => paquete.tieneContacto).length,
       sinContacto: sinContacto.length,
       contactosSinComprobante: contactosSinComprobante.length,
+      clientesNuevos: clientesNuevos.length,
     },
     paquetes,
     entradas,
+    clientesNuevos,
     sinContacto,
     contactosSinComprobante,
     sinPdf,

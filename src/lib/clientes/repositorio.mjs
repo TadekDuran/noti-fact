@@ -198,3 +198,42 @@ export async function guardarContactos(contactos = []) {
     sinCambios: contactos.length - filas.length,
   };
 }
+
+/**
+ * Alta de los clientes que aporta un lote de entradas.
+ *
+ * El lote es otra fuente de la cartera: agrega el `nro_cliente` y la razón
+ * social de los clientes que todavía no existen. Nunca manda contactos —los
+ * correos y teléfonos llegan por la planilla de cartera— y nunca pisa una fila
+ * existente: `resolution=ignore-duplicates` convierte el alta en "insertar solo
+ * si falta", incluso si otro proceso creó la fila entre la lectura y la
+ * escritura.
+ *
+ * Devuelve las filas efectivamente creadas: las que ya existían no vienen.
+ */
+export async function crearClientesDeLote(clientes = []) {
+  if (clientes.length === 0) return [];
+
+  const ahora = new Date().toISOString();
+  const filas = clientes.map((cliente) => ({
+    nro_cliente: cliente.nro_cliente,
+    razon_social: cliente.razon_social,
+    emails: [],
+    telefonos: [],
+    updated_at: ahora,
+  }));
+
+  const respuesta = await pedir(
+    `${TABLA}?on_conflict=nro_cliente&select=${CAMPOS}`,
+    {
+      method: "POST",
+      headers: {
+        Prefer: "resolution=ignore-duplicates,return=representation",
+      },
+      body: JSON.stringify(filas),
+    },
+  );
+
+  const creadas = await respuesta.json();
+  return creadas ?? [];
+}
