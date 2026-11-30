@@ -159,6 +159,57 @@ export async function listarClientes({
 }
 
 /**
+ * Edición parcial de un cliente: `PATCH /api/clientes/[nroCliente]`.
+ *
+ * `cambios` solo trae los campos modificados (`razon_social`, `emails`,
+ * `telefonos`); un campo ausente no se toca y una lista vacía la limpia.
+ * Devuelve la fila actualizada.
+ */
+export async function actualizarCliente(nroCliente, cambios) {
+  const respuesta = await fetch(
+    `/api/clientes/${encodeURIComponent(nroCliente)}`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cambios),
+    },
+  );
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ??
+        `No se pudo guardar el cliente (${respuesta.status}).`,
+    );
+  }
+
+  return cuerpo?.cliente ?? null;
+}
+
+/**
+ * Baja de un cliente: `DELETE /api/clientes/[nroCliente]`.
+ *
+ * Es un borrado duro de la fila. Devuelve la fila que se borró, o `null` si ya
+ * no existía (el route responde 404 en ese caso y se trata como error).
+ */
+export async function borrarCliente(nroCliente) {
+  const respuesta = await fetch(
+    `/api/clientes/${encodeURIComponent(nroCliente)}`,
+    { method: 'DELETE' },
+  );
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ??
+        `No se pudo eliminar el cliente (${respuesta.status}).`,
+    );
+  }
+
+  return cuerpo?.cliente ?? null;
+}
+
+/**
  * Importa la planilla de contactos a `public.clientes`.
  *
  * El backend es idempotente: upsertea por `nro_cliente`. Los contactos que trae

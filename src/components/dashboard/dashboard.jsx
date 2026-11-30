@@ -10,6 +10,8 @@ import {
 import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
 import { mensajeImportacion } from '@/lib/clientes/importacion.mjs';
 import {
+  actualizarCliente,
+  borrarCliente,
   extraerPdfs,
   importarClientes,
   listarClientes,
@@ -230,6 +232,27 @@ export default function Dashboard({ user }) {
     setToast({ message, tone });
   }
 
+  /**
+   * Guarda una edición parcial del cliente y refresca el directorio. Si el
+   * PATCH falla, el error sube al diálogo, que es quien lo muestra.
+   */
+  async function handleGuardarCliente(nroCliente, cambios) {
+    const cliente = await actualizarCliente(nroCliente, cambios);
+    await cargarClientes();
+    showToast(`Cliente #${nroCliente} actualizado.`);
+    return cliente;
+  }
+
+  /**
+   * Baja del cliente. El borrado es duro: el diálogo pide confirmación antes
+   * de llegar acá y el refresco saca la fila del directorio.
+   */
+  async function handleEliminarCliente(nroCliente) {
+    await borrarCliente(nroCliente);
+    await cargarClientes();
+    showToast(`Cliente #${nroCliente} eliminado.`, 'neutral');
+  }
+
   async function handleImportarCartera(archivo) {
     if (!archivo || importandoCartera) return;
 
@@ -324,6 +347,8 @@ export default function Dashboard({ user }) {
               onRetry={reintentarClientes}
               onImport={handleImportarCartera}
               onGoToLotes={() => setActiveModule('lotes')}
+              onSaveClient={handleGuardarCliente}
+              onDeleteClient={handleEliminarCliente}
             />
           ) : null}
 
