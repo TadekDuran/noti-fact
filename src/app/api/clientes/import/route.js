@@ -6,7 +6,9 @@ import { guardarContactos } from "@/lib/clientes/repositorio.mjs";
  * POST /api/clientes/import
  *
  * Importa la planilla de contactos a `public.clientes`. Es idempotente: cada
- * fila se upsertea por `nro_cliente` y un campo vacío no borra lo que ya estaba.
+ * fila se upsertea por `nro_cliente`. Los contactos que trae el archivo
+ * reemplazan a los guardados; un campo vacío no borra lo que ya estaba. Solo se
+ * escriben las filas que cambian algo: un cliente idéntico no se actualiza.
  *
  * Entrada (multipart):
  *   file → planilla de contactos. Acepta xlsx, xlsm, xlsb, xls, ods, numbers,

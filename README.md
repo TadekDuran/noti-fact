@@ -146,9 +146,12 @@ contrato de columnas, responden `422` con `detalle`: una línea por hoja con las
 columnas que le faltan.
 
 Los contactos se guardan como listas (`emails`, `telefonos`); el primero es el
-principal. El import es aditivo: suma contactos, nunca borra. Para quitar un
-contacto puntual se usa `PATCH` con `null`; para dar de baja al cliente entero,
-`DELETE`.
+principal. El import reemplaza los contactos que trae el archivo: un correo nuevo
+saca al viejo. Un campo vacío, en cambio, no borra lo que estaba, así un export
+incompleto no vacía contactos. Solo se escriben las filas que cambian algo: un
+cliente que llega idéntico no se actualiza ni se reporta como actualizado. Para
+quitar un contacto puntual se usa `PATCH` con `null`; para dar de baja al cliente
+entero, `DELETE`.
 
 Todas las rutas exigen sesión de admin. El envío de notificaciones todavía no
 está implementado.

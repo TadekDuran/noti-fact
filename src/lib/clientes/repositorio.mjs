@@ -6,18 +6,15 @@ import {
   construirConsulta,
   leerTotal,
 } from "./consulta.mjs";
-import {
-  normalizarEmails,
-  normalizarTelefonos,
-  unirListas,
-} from "./contactos.mjs";
+import { cambiaContacto, combinarContacto } from "./contactos.mjs";
 import { pedir } from "../supabase/rest.mjs";
 
 /**
  * Acceso a la tabla `clientes` por PostgREST.
  *
  * Los contactos se guardan como listas: `emails` y `telefonos`. El primero es
- * el principal. El import es aditivo; el borrado explícito va por PATCH.
+ * el principal. El import reemplaza los contactos que trae el archivo y conserva
+ * los que no menciona; el borrado explícito va por PATCH.
  */
 
 const TABLA = "clientes";
@@ -137,16 +134,20 @@ export async function borrarCliente(nroCliente) {
 }
 
 /**
- * Upsert por `nro_cliente` con listas aditivas.
+ * Upsert por `nro_cliente` con reemplazo de contactos.
  *
- * El Excel de contactos puede llegar incompleto: un campo vacío no debe borrar
- * lo que ya estaba guardado. Por eso se lee lo existente y se une antes de
- * escribir: un email nuevo se suma, nunca reemplaza. El borrado explícito va
+ * La planilla es la foto actual de la cartera: si trae un correo o un teléfono,
+ * ese reemplaza la lista guardada. Un campo vacío no borra lo que ya estaba,
+ * porque un export incompleto no debe vaciar contactos; el borrado explícito va
  * por `PATCH /api/clientes/[nroCliente]`.
+ *
+ * Solo se escriben las filas que cambian algo: un cliente idéntico al guardado no
+ * se toca y no cuenta como actualizado. `sinCambios` reporta cuántos quedaron
+ * igual.
  */
 export async function guardarContactos(contactos = []) {
   if (contactos.length === 0) {
-    return { importados: 0, nuevos: 0, actualizados: 0 };
+    return { importados: 0, nuevos: 0, actualizados: 0, sinCambios: 0 };
   }
 
   const codigos = contactos.map((contacto) => contacto.nro_cliente);
@@ -160,37 +161,40 @@ export async function guardarContactos(contactos = []) {
   );
 
   const ahora = new Date().toISOString();
-  const filas = contactos.map((contacto) => {
-    const previo = porCodigo.get(contacto.nro_cliente);
+  const filas = [];
+  let nuevos = 0;
+  let actualizados = 0;
 
-    return {
+  for (const contacto of contactos) {
+    const previo = porCodigo.get(contacto.nro_cliente) ?? null;
+    const combinado = combinarContacto(previo, contacto);
+
+    // Un cliente idéntico al guardado no se reescribe: no mueve su `updated_at`
+    // ni aparece como actualizado en el resumen.
+    if (!cambiaContacto(previo, combinado)) continue;
+
+    if (previo) actualizados += 1;
+    else nuevos += 1;
+
+    filas.push({
       nro_cliente: contacto.nro_cliente,
-      razon_social: contacto.razon_social ?? previo?.razon_social ?? null,
-      emails: unirListas(
-        previo?.emails ?? [],
-        normalizarEmails([contacto.email, contacto.email_2]),
-      ),
-      telefonos: unirListas(
-        previo?.telefonos ?? [],
-        normalizarTelefonos([contacto.telefono]),
-      ),
+      ...combinado,
       updated_at: ahora,
-    };
-  });
+    });
+  }
 
-  await pedir(`${TABLA}?on_conflict=nro_cliente`, {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify(filas),
-  });
-
-  const actualizados = filas.filter((fila) =>
-    porCodigo.has(fila.nro_cliente),
-  ).length;
+  if (filas.length > 0) {
+    await pedir(`${TABLA}?on_conflict=nro_cliente`, {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify(filas),
+    });
+  }
 
   return {
     importados: filas.length,
-    nuevos: filas.length - actualizados,
+    nuevos,
     actualizados,
+    sinCambios: contactos.length - filas.length,
   };
 }

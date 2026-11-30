@@ -105,20 +105,69 @@ export function normalizarTelefonos(valores) {
 }
 
 /**
- * Une dos listas sin repetir, conservando el orden: primero lo que ya estaba,
- * después lo nuevo. Es la regla del import aditivo.
+ * Regla de actualización de una lista de contactos desde el archivo.
+ *
+ * La planilla manda sobre lo guardado: si trae valores, reemplazan la lista
+ * completa (un correo nuevo saca al viejo). Si no trae ninguno —celda vacía o
+ * columna ausente— lo guardado queda como estaba, así un export incompleto no
+ * borra contactos.
+ *
+ * `nuevas` ya viene normalizada y deduplicada por `normalizarEmails` o
+ * `normalizarTelefonos`.
  */
-export function unirListas(previas = [], nuevas = []) {
-  const vistos = new Set(previas);
-  const resultado = [...previas];
+export function actualizarLista(previas = [], nuevas = []) {
+  const traidas = aLista(nuevas);
+  return traidas.length > 0 ? traidas : aLista(previas);
+}
 
-  for (const valor of nuevas) {
-    if (vistos.has(valor)) continue;
-    vistos.add(valor);
-    resultado.push(valor);
-  }
+/**
+ * Fila a persistir: la del archivo cruzada con lo que ya estaba guardado.
+ *
+ * `previo` es la fila actual del cliente en `public.clientes`, o `null` si es un
+ * alta. Acá vive la regla de actualización completa, para que el repositorio solo
+ * se ocupe de escribir: `razon_social` y los contactos que trae el archivo
+ * reemplazan; lo que el archivo no trae se conserva (ver `actualizarLista`).
+ */
+export function combinarContacto(previo = null, contacto = {}) {
+  return {
+    razon_social: contacto.razon_social ?? previo?.razon_social ?? null,
+    emails: actualizarLista(
+      previo?.emails ?? [],
+      normalizarEmails([contacto.email, contacto.email_2]),
+    ),
+    telefonos: actualizarLista(
+      previo?.telefonos ?? [],
+      normalizarTelefonos([contacto.telefono]),
+    ),
+  };
+}
 
-  return resultado;
+/**
+ * ¿La fila combinada difiere de lo que ya está guardado?
+ *
+ * Sin fila previa siempre hay algo que escribir. Con fila previa se comparan los
+ * tres campos persistidos: una planilla que no trae novedades no debe reportar
+ * al cliente como actualizado ni reescribir su `updated_at`.
+ *
+ * El orden de las listas cuenta: el primero es el contacto principal, así que
+ * los mismos correos en otro orden sí son un cambio.
+ */
+export function cambiaContacto(previo, combinado = {}) {
+  if (!previo) return true;
+
+  return (
+    (previo.razon_social ?? null) !== (combinado.razon_social ?? null) ||
+    !mismasListas(previo.emails, combinado.emails) ||
+    !mismasListas(previo.telefonos, combinado.telefonos)
+  );
+}
+
+function mismasListas(previas, nuevas) {
+  const a = aLista(previas);
+  const b = aLista(nuevas);
+
+  if (a.length !== b.length) return false;
+  return a.every((valor, indice) => valor === b[indice]);
 }
 
 function aLista(valores) {

@@ -4,12 +4,14 @@ import test from "node:test";
 import XLSX from "@e965/xlsx";
 
 import {
+  actualizarLista,
+  cambiaContacto,
+  combinarContacto,
   leerContactos,
   normalizarEmail,
   normalizarEmails,
   normalizarTelefono,
   normalizarTelefonos,
-  unirListas,
 } from "./contactos.mjs";
 
 const { utils, write } = XLSX;
@@ -154,10 +156,27 @@ test("normalizarTelefonos deja solo dígitos y deduplica", () => {
   assert.deepEqual(normalizarTelefonos(undefined), []);
 });
 
-test("unirListas conserva lo previo y suma lo nuevo sin repetir", () => {
-  assert.deepEqual(unirListas(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
-  assert.deepEqual(unirListas([], ["a"]), ["a"]);
-  assert.deepEqual(unirListas(["a"], []), ["a"]);
+test("actualizarLista reemplaza lo guardado cuando el archivo trae valores", () => {
+  // El caso que reportó el cliente: el correo cambió, el viejo no debe quedar.
+  assert.deepEqual(
+    actualizarLista(["viejo@agua.com"], ["nuevo@agua.com"]),
+    ["nuevo@agua.com"],
+  );
+  assert.deepEqual(actualizarLista(["a", "b"], ["c"]), ["c"]);
+});
+
+test("actualizarLista no duplica cuando el archivo repite lo que ya estaba", () => {
+  assert.deepEqual(actualizarLista(["a@b.com"], ["a@b.com"]), ["a@b.com"]);
+});
+
+test("actualizarLista conserva lo guardado cuando el archivo no trae nada", () => {
+  assert.deepEqual(actualizarLista(["a@b.com"], []), ["a@b.com"]);
+  assert.deepEqual(actualizarLista(["a@b.com"], undefined), ["a@b.com"]);
+});
+
+test("actualizarLista acepta un alta sin datos previos", () => {
+  assert.deepEqual(actualizarLista([], ["a@b.com"]), ["a@b.com"]);
+  assert.deepEqual(actualizarLista(undefined, ["a@b.com"]), ["a@b.com"]);
 });
 
 test("encuentra la tabla aunque la hoja tenga otro nombre y un título arriba", async () => {
@@ -209,4 +228,175 @@ test("lee contactos de un CSV usando la columna formateada de teléfono", async 
   assert.equal(resultado.formato, "csv");
   assert.equal(porCodigo.get(52795).telefono, "5492346654584");
   assert.equal(porCodigo.get(4345).email, null, "el CSV no trae la columna normalizada");
+});
+
+// --- Import de cartera: la planilla reemplaza, no acumula -------------------
+
+async function leerContactoUnico(filas) {
+  const libro = utils.book_new();
+  utils.book_append_sheet(libro, utils.aoa_to_sheet(filas), "Contactos");
+
+  const { contactos } = await leerContactos(
+    write(libro, { type: "buffer", bookType: "xlsx" }),
+  );
+
+  assert.equal(contactos.length, 1);
+  return contactos[0];
+}
+
+const PREVIO_AGUA = {
+  razon_social: "AGUA Y TECNOLOGIA S.A.",
+  emails: ["viejo@agua.com", "otro@agua.com"],
+  telefonos: ["5491100000000"],
+};
+
+test("un correo nuevo reemplaza toda la lista guardada", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "mail"],
+    [1, "AGUA Y TECNOLOGIA S.A.", "nuevo@agua.com"],
+  ]);
+
+  const combinado = combinarContacto(PREVIO_AGUA, contacto);
+
+  assert.deepEqual(combinado.emails, ["nuevo@agua.com"]);
+  assert.deepEqual(combinado.telefonos, PREVIO_AGUA.telefonos);
+});
+
+test("una celda de correo vacía conserva la lista guardada", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "mail"],
+    [1, "AGUA Y TECNOLOGIA S.A.", null],
+  ]);
+
+  assert.deepEqual(
+    combinarContacto(PREVIO_AGUA, contacto).emails,
+    PREVIO_AGUA.emails,
+  );
+});
+
+test("una hoja sin columna de correo conserva la lista guardada", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre"],
+    [1, "AGUA Y TECNOLOGIA S.A."],
+  ]);
+
+  assert.deepEqual(
+    combinarContacto(PREVIO_AGUA, contacto).emails,
+    PREVIO_AGUA.emails,
+  );
+});
+
+test("un teléfono nuevo reemplaza la lista sin tocar los correos", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "mail", "telefono"],
+    [1, "AGUA Y TECNOLOGIA S.A.", null, "+54 9 11 2222-3333"],
+  ]);
+
+  const combinado = combinarContacto(PREVIO_AGUA, contacto);
+
+  assert.deepEqual(combinado.emails, PREVIO_AGUA.emails);
+  assert.deepEqual(combinado.telefonos, ["5491122223333"]);
+});
+
+test("una celda de teléfono vacía conserva la lista guardada", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "telefono"],
+    [1, "AGUA Y TECNOLOGIA S.A.", null],
+  ]);
+
+  assert.deepEqual(
+    combinarContacto(PREVIO_AGUA, contacto).telefonos,
+    PREVIO_AGUA.telefonos,
+  );
+});
+
+test("razon_social del archivo reemplaza; si la columna falta, se conserva", async () => {
+  const conNombre = await leerContactoUnico([
+    ["nro cliente", "nombre"],
+    [1, "AGUA Y TECNOLOGIA S.R.L."],
+  ]);
+  const sinNombre = await leerContactoUnico([
+    ["nro cliente", "mail"],
+    [1, "nuevo@agua.com"],
+  ]);
+
+  assert.equal(
+    combinarContacto(PREVIO_AGUA, conNombre).razon_social,
+    "AGUA Y TECNOLOGIA S.R.L.",
+  );
+  assert.equal(
+    combinarContacto(PREVIO_AGUA, sinNombre).razon_social,
+    PREVIO_AGUA.razon_social,
+  );
+});
+
+// --- ¿Cambió algo? --------------------------------------------------------
+
+const GUARDADO = {
+  razon_social: "AGUA Y TECNOLOGIA S.A.",
+  emails: ["viejo@agua.com"],
+  telefonos: ["5491100000000"],
+};
+
+test("un cliente sin fila previa siempre se escribe", () => {
+  assert.equal(cambiaContacto(null, GUARDADO), true);
+  assert.equal(
+    cambiaContacto(undefined, { razon_social: null, emails: [], telefonos: [] }),
+    true,
+  );
+});
+
+test("un cliente idéntico no cuenta como actualización", () => {
+  assert.equal(cambiaContacto(GUARDADO, { ...GUARDADO }), false);
+});
+
+test("un correo distinto es un cambio", () => {
+  assert.equal(
+    cambiaContacto(GUARDADO, { ...GUARDADO, emails: ["nuevo@agua.com"] }),
+    true,
+  );
+});
+
+test("un correo de más es un cambio", () => {
+  assert.equal(
+    cambiaContacto(GUARDADO, {
+      ...GUARDADO,
+      emails: ["viejo@agua.com", "otro@agua.com"],
+    }),
+    true,
+  );
+});
+
+test("los mismos correos en otro orden son un cambio: el primero es el principal", () => {
+  assert.equal(
+    cambiaContacto(
+      { ...GUARDADO, emails: ["viejo@agua.com", "otro@agua.com"] },
+      { ...GUARDADO, emails: ["otro@agua.com", "viejo@agua.com"] },
+    ),
+    true,
+  );
+});
+
+test("un teléfono distinto es un cambio", () => {
+  assert.equal(
+    cambiaContacto(GUARDADO, { ...GUARDADO, telefonos: ["5491122223333"] }),
+    true,
+  );
+});
+
+test("una razón social distinta es un cambio", () => {
+  assert.equal(
+    cambiaContacto(GUARDADO, { ...GUARDADO, razon_social: "AGUA Y TECNOLOGIA S.R.L." }),
+    true,
+  );
+});
+
+test("listas nulas en la base contra listas vacías del archivo no son un cambio", () => {
+  assert.equal(
+    cambiaContacto(
+      { razon_social: "AGUA", emails: null, telefonos: null },
+      { razon_social: "AGUA", emails: [], telefonos: [] },
+    ),
+    false,
+  );
 });
