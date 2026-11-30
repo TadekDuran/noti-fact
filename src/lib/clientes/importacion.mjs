@@ -119,6 +119,18 @@ export function mensajeConfirmacionImportacion(resumen = {}) {
     };
   }
 
+  const rechazados = cantidad(resumen.rechazados);
+  const sinCambios = numero(resumen.sinCambios);
+
+  // Si no quedó ninguna fila válida, decir "al día" sería mentir: no hay
+  // clientes con los que comparar.
+  if (rechazados > 0 && sinCambios === 0) {
+    return {
+      mensaje: `No hay filas válidas para importar: ${rechazados} fila(s) rechazada(s).`,
+      puedeImportar: false,
+    };
+  }
+
   return {
     mensaje:
       "No hay cambios para aplicar: los clientes del archivo ya están al día.",

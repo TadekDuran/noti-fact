@@ -49,6 +49,31 @@ test("sin altas ni cambios no hay nada que confirmar", () => {
   assert.match(mensaje, /al día/);
 });
 
+test("si todas las filas fueron rechazadas no dice que están al día", () => {
+  const { mensaje, puedeImportar } = mensajeConfirmacionImportacion({
+    nuevos: 0,
+    actualizados: 0,
+    sinCambios: 0,
+    rechazados: [{ fila: 2 }, { fila: 5 }],
+  });
+
+  assert.equal(puedeImportar, false);
+  assert.match(mensaje, /rechazada/);
+  assert.doesNotMatch(mensaje, /al día/);
+});
+
+test("filas rechazadas con clientes válidos sin cambios siguen al día", () => {
+  const { mensaje, puedeImportar } = mensajeConfirmacionImportacion({
+    nuevos: 0,
+    actualizados: 0,
+    sinCambios: 10,
+    rechazados: [{ fila: 2 }],
+  });
+
+  assert.equal(puedeImportar, false);
+  assert.match(mensaje, /al día/);
+});
+
 test("una respuesta incompleta no imprime NaN", () => {
   const { mensaje, puedeImportar } = mensajeConfirmacionImportacion();
 

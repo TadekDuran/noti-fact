@@ -394,6 +394,9 @@ export default function Dashboard({ user }) {
               status={clientsStatus}
               error={clientsError}
               importing={importandoCartera || previsualizandoCartera}
+              importingLabel={
+                previsualizandoCartera ? 'Leyendo planilla…' : 'Importando…'
+              }
               onRetry={reintentarClientes}
               onImport={handleImportarCartera}
               onGoToLotes={() => setActiveModule('lotes')}

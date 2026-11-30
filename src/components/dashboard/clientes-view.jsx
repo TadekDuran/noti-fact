@@ -68,6 +68,7 @@ export default function ClientesView({
   status = 'ready',
   error = null,
   importing = false,
+  importingLabel = 'Importando…',
   onRetry,
   onImport,
   onGoToLotes,
@@ -290,7 +291,7 @@ export default function ClientesView({
             disabled={importing}
             title="Actualizar la cartera subiendo una planilla de contactos (cualquier formato de hoja de cálculo)"
           >
-            {importing ? 'Importando…' : 'Importar cartera'}
+            {importing ? importingLabel : 'Importar cartera'}
           </Button>
           <Button
             variant="secondary"
@@ -372,7 +373,7 @@ export default function ClientesView({
                 onClick={() => inputImport.current?.click()}
                 disabled={importing}
               >
-                {importing ? 'Importando…' : 'Importar cartera'}
+                {importing ? importingLabel : 'Importar cartera'}
               </Button>
             </div>
           </Estado>

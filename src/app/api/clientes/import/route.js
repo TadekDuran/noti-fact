@@ -59,11 +59,11 @@ export async function POST(request) {
     );
   }
 
-  try {
-    const vistaPrevia = ["1", "true"].includes(
-      request.nextUrl.searchParams.get("preview") ?? "",
-    );
+  const vistaPrevia = ["1", "true"].includes(
+    request.nextUrl.searchParams.get("preview") ?? "",
+  );
 
+  try {
     const conteos = vistaPrevia
       ? await planificarContactos(resultado.contactos)
       : await guardarContactos(resultado.contactos);
@@ -89,7 +89,13 @@ export async function POST(request) {
     });
   } catch (error) {
     return json(
-      { error: error?.message ?? "Error inesperado guardando los clientes" },
+      {
+        error:
+          error?.message ??
+          (vistaPrevia
+            ? "Error inesperado leyendo la planilla"
+            : "Error inesperado guardando los clientes"),
+      },
       500,
     );
   }
