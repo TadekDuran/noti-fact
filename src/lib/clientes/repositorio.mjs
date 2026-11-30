@@ -134,20 +134,16 @@ export async function borrarCliente(nroCliente) {
 }
 
 /**
- * Upsert por `nro_cliente` con reemplazo de contactos.
+ * Cruza los contactos de la planilla con lo guardado, sin escribir nada.
  *
- * La planilla es la foto actual de la cartera: si trae un correo o un teléfono,
- * ese reemplaza la lista guardada. Un campo vacío no borra lo que ya estaba,
- * porque un export incompleto no debe vaciar contactos; el borrado explícito va
- * por `PATCH /api/clientes/[nroCliente]`.
- *
- * Solo se escriben las filas que cambian algo: un cliente idéntico al guardado no
- * se toca y no cuenta como actualizado. `sinCambios` reporta cuántos quedaron
- * igual.
+ * Devuelve las filas que cambiarían y los conteos que usa el preview de
+ * `POST /api/clientes/import?preview=1`: `nuevos`, `actualizados` y
+ * `sinCambios`. El diálogo de confirmación muestra esos números antes de que el
+ * usuario acepte.
  */
-export async function guardarContactos(contactos = []) {
+export async function planificarContactos(contactos = []) {
   if (contactos.length === 0) {
-    return { importados: 0, nuevos: 0, actualizados: 0, sinCambios: 0 };
+    return { filas: [], nuevos: 0, actualizados: 0, sinCambios: 0 };
   }
 
   const codigos = contactos.map((contacto) => contacto.nro_cliente);
@@ -183,6 +179,31 @@ export async function guardarContactos(contactos = []) {
     });
   }
 
+  return {
+    filas,
+    nuevos,
+    actualizados,
+    sinCambios: contactos.length - filas.length,
+  };
+}
+
+/**
+ * Upsert por `nro_cliente` con reemplazo de contactos.
+ *
+ * La planilla es la foto actual de la cartera: si trae un correo o un teléfono,
+ * ese reemplaza la lista guardada. Un campo vacío no borra lo que ya estaba,
+ * porque un export incompleto no debe vaciar contactos; el borrado explícito va
+ * por `PATCH /api/clientes/[nroCliente]`.
+ *
+ * Solo se escriben las filas que cambian algo: un cliente idéntico al guardado no
+ * se toca y no cuenta como actualizado. `sinCambios` reporta cuántos quedaron
+ * igual. Qué filas cambian lo decide `planificarContactos`, que el preview
+ * reutiliza sin escribir.
+ */
+export async function guardarContactos(contactos = []) {
+  const { filas, nuevos, actualizados, sinCambios } =
+    await planificarContactos(contactos);
+
   if (filas.length > 0) {
     await pedir(`${TABLA}?on_conflict=nro_cliente`, {
       method: "POST",
@@ -195,7 +216,7 @@ export async function guardarContactos(contactos = []) {
     importados: filas.length,
     nuevos,
     actualizados,
-    sinCambios: contactos.length - filas.length,
+    sinCambios,
   };
 }
 

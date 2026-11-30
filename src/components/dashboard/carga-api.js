@@ -221,18 +221,39 @@ export async function borrarCliente(nroCliente) {
  * el aviso al usuario no esconda filas rechazadas.
  */
 export async function importarClientes(planilla) {
+  return enviarImportacion(planilla, { vistaPrevia: false });
+}
+
+/**
+ * Lee la planilla y cuenta qué pasaría, sin escribir en la base
+ * (`POST /api/clientes/import?preview=1`).
+ *
+ * Devuelve la misma forma que la importación real, incluidos `nuevos`,
+ * `actualizados`, `sinCambios` y las listas de problemas. El diálogo de
+ * confirmación usa esos números; recién al confirmar se envía la importación
+ * real.
+ */
+export async function previsualizarImportacion(planilla) {
+  return enviarImportacion(planilla, { vistaPrevia: true });
+}
+
+async function enviarImportacion(planilla, { vistaPrevia }) {
   const formulario = new FormData();
   formulario.append('file', planilla, planilla.name);
 
-  const respuesta = await fetch('/api/clientes/import', {
-    method: 'POST',
-    body: formulario,
-  });
+  const respuesta = await fetch(
+    `/api/clientes/import${vistaPrevia ? '?preview=1' : ''}`,
+    {
+      method: 'POST',
+      body: formulario,
+    },
+  );
   const cuerpo = await leerJson(respuesta);
 
   if (!respuesta.ok) {
     throw new Error(
-      cuerpo?.error ?? `No se pudo importar la cartera (${respuesta.status}).`,
+      cuerpo?.error ??
+        `No se pudo ${vistaPrevia ? 'leer la planilla' : 'importar la cartera'} (${respuesta.status}).`,
     );
   }
 
@@ -241,6 +262,7 @@ export async function importarClientes(planilla) {
     hoja: cuerpo?.hoja ?? null,
     formato: cuerpo?.formato ?? null,
     filas: cuerpo?.filas ?? 0,
+    vistaPrevia: Boolean(cuerpo?.vistaPrevia),
     importados: cuerpo?.importados ?? 0,
     nuevos: cuerpo?.nuevos ?? 0,
     actualizados: cuerpo?.actualizados ?? 0,

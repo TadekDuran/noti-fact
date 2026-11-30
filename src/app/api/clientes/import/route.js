@@ -1,6 +1,9 @@
 import { getAdminSession } from "@/lib/require-admin";
 import { leerContactos } from "@/lib/clientes/contactos.mjs";
-import { guardarContactos } from "@/lib/clientes/repositorio.mjs";
+import {
+  guardarContactos,
+  planificarContactos,
+} from "@/lib/clientes/repositorio.mjs";
 
 /**
  * POST /api/clientes/import
@@ -9,6 +12,12 @@ import { guardarContactos } from "@/lib/clientes/repositorio.mjs";
  * fila se upsertea por `nro_cliente`. Los contactos que trae el archivo
  * reemplazan a los guardados; un campo vacío no borra lo que ya estaba. Solo se
  * escriben las filas que cambian algo: un cliente idéntico no se actualiza.
+ *
+ * Query:
+ *   preview=1 → lee el archivo y compara contra la base sin escribir nada.
+ *               Devuelve los mismos conteos (`nuevos`, `actualizados`,
+ *               `sinCambios`) para que la vista pida confirmación antes de la
+ *               importación real.
  *
  * Entrada (multipart):
  *   file → planilla de contactos. Acepta xlsx, xlsm, xlsb, xls, ods, numbers,
@@ -51,7 +60,13 @@ export async function POST(request) {
   }
 
   try {
-    const guardado = await guardarContactos(resultado.contactos);
+    const vistaPrevia = ["1", "true"].includes(
+      request.nextUrl.searchParams.get("preview") ?? "",
+    );
+
+    const conteos = vistaPrevia
+      ? await planificarContactos(resultado.contactos)
+      : await guardarContactos(resultado.contactos);
 
     return json({
       archivo: archivo.name || "contactos.xlsx",
@@ -59,7 +74,14 @@ export async function POST(request) {
       formato: resultado.formato,
       filaEncabezado: resultado.filaEncabezado,
       filas: resultado.filas,
-      ...guardado,
+      vistaPrevia,
+      ...(vistaPrevia
+        ? {
+            nuevos: conteos.nuevos,
+            actualizados: conteos.actualizados,
+            sinCambios: conteos.sinCambios,
+          }
+        : conteos),
       duplicados: resultado.duplicados,
       rechazados: resultado.rechazados,
       advertencias: resultado.advertencias,
