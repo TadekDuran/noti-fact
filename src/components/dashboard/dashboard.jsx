@@ -264,6 +264,20 @@ export default function Dashboard({ user }) {
     showToast(`Cliente #${nroCliente} eliminado.`, 'neutral');
   }
 
+  function handleNotificarClientes({ canal, resumen }) {
+    const etiquetasCanal = {
+      ambos: 'correo y teléfono',
+      email: 'correo electrónico',
+      telefono: 'teléfono',
+    };
+    const canalTexto = etiquetasCanal[canal] ?? canal;
+    const cantidad = resumen?.alcanzables ?? 0;
+
+    showToast(
+      `Notificación preparada por ${canalTexto} para ${cantidad} cliente${cantidad === 1 ? '' : 's'} (vista previa).`,
+    );
+  }
+
   /**
    * Primer paso de la importación: lee la planilla y cuenta qué cambiaría, sin
    * escribir. El diálogo de confirmación muestra esos números y recién ahí se
@@ -402,6 +416,7 @@ export default function Dashboard({ user }) {
               onGoToLotes={() => setActiveModule('lotes')}
               onSaveClient={handleGuardarCliente}
               onDeleteClient={handleEliminarCliente}
+              onNotifyClients={handleNotificarClientes}
             />
           ) : null}
 
