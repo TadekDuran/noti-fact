@@ -326,7 +326,7 @@ export default function ClientesView({
                       className="border-b border-zinc-100 last:border-b-0 dark:border-zinc-900"
                     >
                       <td className="px-4 py-3 align-top">
-                        <span className="inline-flex rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
+                        <span className="inline-flex whitespace-nowrap rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-xs font-semibold text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50">
                           {client.codigo}
                         </span>
                       </td>
@@ -387,13 +387,13 @@ export default function ClientesView({
                         {client.pendientes > 0 ? (
                           <span
                             title={`${client.entradas} entrada(s) en el lote`}
-                            className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
                           >
                             {client.pendientes} pendiente
                             {client.pendientes === 1 ? '' : 's'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                             Al día
                           </span>
                         )}
@@ -403,18 +403,18 @@ export default function ClientesView({
                         {client.tieneContacto ? (
                           <div className="inline-flex flex-wrap justify-end gap-1">
                             {client.tieneEmail ? (
-                              <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                                 Correo ({client.emails.length})
                               </span>
                             ) : null}
                             {client.tieneTelefono ? (
-                              <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                              <span className="inline-flex items-center whitespace-nowrap rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
                                 Teléfono ({client.telefonos.length})
                               </span>
                             ) : null}
                           </div>
                         ) : (
-                          <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                             Sin contacto
                           </span>
                         )}
