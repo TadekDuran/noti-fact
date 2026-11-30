@@ -11,7 +11,7 @@ import "server-only";
  * instancia Realtime y exige WebSocket nativo (Node 22+); acá solo hay REST.
  */
 
-function configuracion() {
+export function configuracion() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key =
     process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
