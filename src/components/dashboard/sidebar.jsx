@@ -11,7 +11,7 @@ export default function Sidebar({
 }) {
   return (
     <aside
-      className={`z-20 flex w-full shrink-0 flex-col border-b border-zinc-200 bg-white transition-[width] duration-200 dark:border-zinc-800 dark:bg-zinc-950 md:border-b-0 md:border-r ${
+      className={`z-20 flex w-full shrink-0 flex-col border-b border-zinc-200 bg-white transition-[width] duration-200 dark:border-zinc-800 dark:bg-zinc-950 md:sticky md:top-0 md:h-screen md:border-b-0 md:border-r ${
         collapsed ? 'md:w-16' : 'md:w-60'
       }`}
     >

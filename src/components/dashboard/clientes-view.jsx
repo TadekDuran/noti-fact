@@ -577,9 +577,9 @@ export default function ClientesView({
                       <td className="px-3 py-3 align-top">
                         {client.nroCliente === null ? (
                           <p
-                          title={client.razonSocial}
-                          className="truncate text-[13px] font-medium text-zinc-900 dark:text-zinc-50"
-                        >
+                            title={client.razonSocial}
+                            className="truncate text-[13px] font-medium text-zinc-900 dark:text-zinc-50"
+                          >
                             {client.razonSocial}
                           </p>
                         ) : (
