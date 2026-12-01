@@ -26,6 +26,11 @@ function telefonosDe(contacto) {
   return Array.isArray(contacto?.telefonos) ? contacto.telefonos : [];
 }
 
+/** Mismo criterio que `mapearEntrada`: manda la columna derivada, si no el path. */
+function tienePdf(fila) {
+  return Boolean(fila?.pdf_cargado ?? fila?.pdf_path);
+}
+
 /**
  * Fila de `entradas` → forma que consume la API.
  *
@@ -60,7 +65,9 @@ export function mapearEntrada(fila = {}, contactos = null) {
  * Contador por cliente sobre una foto de entradas.
  *
  * `porCliente` se ordena por `nro_cliente` y cuenta las entradas del lote:
- * `entradas` (total), `pendientes` y `notificadas`. Sin saldos ni totales.
+ * `entradas` (total), `pendientes`, `notificadas` y `pdfsPendientes`. Este
+ * último es lo que hace notificable a un cliente: pendiente y con PDF cargado,
+ * porque el correo solo adjunta lo que existe. Sin saldos ni totales.
  */
 export function resumirEntradas(filas = [], contactos = null) {
   const grupos = new Map();
@@ -81,6 +88,7 @@ export function resumirEntradas(filas = [], contactos = null) {
         entradas: 0,
         pendientes: 0,
         notificadas: 0,
+        pdfsPendientes: 0,
       });
     }
 
@@ -93,6 +101,8 @@ export function resumirEntradas(filas = [], contactos = null) {
     } else if (fila.estado === "pendiente") {
       grupo.pendientes += 1;
       pendientes += 1;
+
+      if (tienePdf(fila)) grupo.pdfsPendientes += 1;
     }
   }
 

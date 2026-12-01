@@ -93,6 +93,7 @@ test("resumirEntradas cuenta pendientes y notificadas por nro_cliente", () => {
     entradas: 3,
     pendientes: 2,
     notificadas: 1,
+    pdfsPendientes: 2,
   });
   assert.deepEqual(resumen.porCliente[1], {
     nro_cliente: 10002,
@@ -102,8 +103,63 @@ test("resumirEntradas cuenta pendientes y notificadas por nro_cliente", () => {
     entradas: 1,
     pendientes: 1,
     notificadas: 0,
+    pdfsPendientes: 1,
   });
   assert.equal("saldoPendiente" in resumen.porCliente[0], false);
+});
+
+test("resumirEntradas cuenta solo los PDFs pendientes de notificar", () => {
+  const filas = [
+    // Pendiente con PDF: cuenta.
+    fila({ id: 1, nro_cliente: 10001, estado: "pendiente" }),
+    // Pendiente sin PDF: no es notificable todavía.
+    fila({
+      id: 2,
+      nro_cliente: 10001,
+      estado: "pendiente",
+      codigo: "CEA",
+      numero: 2,
+      pdf_path: null,
+      pdf_cargado: false,
+    }),
+    // Ya notificado: no se vuelve a contar aunque tenga PDF.
+    fila({
+      id: 3,
+      nro_cliente: 10001,
+      estado: "notificado",
+      codigo: "FEA",
+      numero: 3,
+      notificado_at: "2026-11-29T13:00:00Z",
+    }),
+    // Cliente sin ningún PDF pendiente.
+    fila({
+      id: 4,
+      nro_cliente: 10002,
+      razon_social: "SIN PDF S.A.",
+      estado: "pendiente",
+      codigo: "FEB",
+      numero: 4,
+      pdf_path: null,
+      pdf_cargado: false,
+    }),
+    // Sin la columna derivada: manda el path, igual que en `mapearEntrada`.
+    fila({
+      id: 5,
+      nro_cliente: 10003,
+      razon_social: "CON PATH S.A.",
+      estado: "pendiente",
+      codigo: "FEC",
+      numero: 5,
+      pdf_cargado: undefined,
+      pdf_path: "FEC/5.pdf",
+    }),
+  ];
+
+  const resumen = resumirEntradas(filas, contactos);
+
+  assert.equal(resumen.porCliente[0].pdfsPendientes, 1);
+  assert.equal(resumen.porCliente[1].pdfsPendientes, 0);
+  assert.equal(resumen.porCliente[2].pdfsPendientes, 1);
 });
 
 test("resumirEntradas con una lista vacía devuelve todo en cero", () => {

@@ -77,8 +77,10 @@ export function indexarResumenPorCliente(porCliente = []) {
  * Agrega a un cliente el contador de entradas del lote consultado.
  *
  * `conteo` es el objeto de `porCliente` en `GET /api/entradas/resumen`:
- * `{ entradas, pendientes, notificadas }`. Si el cliente no aparece en el
- * lote, queda en cero.
+ * `{ entradas, pendientes, notificadas, pdfsPendientes }`. `pdfsPendientes`
+ * cuenta solo los comprobantes pendientes con PDF cargado, que son los que se
+ * pueden adjuntar al notificar. Si el cliente no aparece en el lote, queda en
+ * cero.
  */
 export function combinarPendientes(cliente = {}, conteo = null) {
   return {
@@ -86,6 +88,7 @@ export function combinarPendientes(cliente = {}, conteo = null) {
     entradas: Number(conteo?.entradas) || 0,
     pendientes: Number(conteo?.pendientes) || 0,
     notificadas: Number(conteo?.notificadas) || 0,
+    pdfsPendientes: Number(conteo?.pdfsPendientes) || 0,
   };
 }
 

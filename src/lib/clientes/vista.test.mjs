@@ -68,12 +68,14 @@ test("combinarPendientes agrega el contador del último lote", () => {
     entradas: 5,
     pendientes: 3,
     notificadas: 2,
+    pdfsPendientes: 2,
   });
 
   assert.equal(combinado.nroCliente, 4345);
   assert.equal(combinado.pendientes, 3);
   assert.equal(combinado.entradas, 5);
   assert.equal(combinado.notificadas, 2);
+  assert.equal(combinado.pdfsPendientes, 2);
 });
 
 test("combinarPendientes sin conteo deja el contador en cero", () => {
@@ -82,6 +84,7 @@ test("combinarPendientes sin conteo deja el contador en cero", () => {
   assert.equal(combinado.pendientes, 0);
   assert.equal(combinado.entradas, 0);
   assert.equal(combinado.notificadas, 0);
+  assert.equal(combinado.pdfsPendientes, 0);
 });
 
 test("indexarResumenPorCliente indexa por nro_cliente", () => {

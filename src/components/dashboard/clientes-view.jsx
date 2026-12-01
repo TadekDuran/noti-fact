@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   AlertCircle,
   Clock,
+  FileText,
   Mail,
   Pencil,
   Phone,
@@ -419,6 +420,7 @@ export default function ClientesView({
             </span>
             <p className="mt-0.5 text-[11px] text-zinc-500">
               Contactos de clientes usados al cruzar cada lote de comprobantes.
+              PDFs cuenta los pendientes con adjunto.
               {resumenEntradas.lote?.id
                 ? ` Pendientes del lote #${resumenEntradas.lote.id}.`
                 : ' Sin lotes cargados.'}
@@ -521,13 +523,14 @@ export default function ClientesView({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-190 table-fixed border-collapse text-left">
+              <table className="w-full min-w-215 table-fixed border-collapse text-left">
                 <colgroup>
                   <col className="w-11" />
                   <col className="w-24" />
                   <col />
                   <col className="w-44" />
                   <col className="w-36" />
+                  <col className="w-24" />
                   <col className="w-36" />
                   <col className="w-24" />
                 </colgroup>
@@ -547,6 +550,12 @@ export default function ClientesView({
                     <th className="px-3 py-2.5">Razón social</th>
                     <th className="px-3 py-2.5">Correos electrónicos</th>
                     <th className="px-3 py-2.5">Teléfonos</th>
+                    <th
+                      className="px-3 py-2.5"
+                      title="Comprobantes pendientes que tienen su PDF cargado"
+                    >
+                      PDFs
+                    </th>
                     <th className="px-3 py-2.5">Estado</th>
                     <th className="px-4 py-2.5 text-right">Acciones</th>
                   </tr>
@@ -621,6 +630,26 @@ export default function ClientesView({
                         ) : (
                           <span className="text-xs text-zinc-400 dark:text-zinc-600">
                             Sin teléfono
+                          </span>
+                        )}
+                      </td>
+
+                      
+                      <td className="px-3 py-3 align-top">
+                        {client.pdfsPendientes > 0 ? (
+                          <span
+                            title={`${client.pdfsPendientes} PDF(s) pendiente(s) de notificar en el lote`}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+                          >
+                            <FileText
+                              aria-hidden="true"
+                              className="h-3 w-3 text-zinc-500"
+                            />
+                            {client.pdfsPendientes}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-zinc-400 dark:text-zinc-600">
+                            Sin PDF
                           </span>
                         )}
                       </td>
