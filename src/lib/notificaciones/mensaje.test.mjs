@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { asuntoDelCorreo, cuerpoDelCorreo } from "./mensaje.mjs";
+
+function entrada(overrides = {}) {
+  return {
+    id: 1,
+    codigo: "FEA",
+    numero: 97213,
+    letra: "A",
+    fecha_vencimiento: "2026-12-10",
+    ...overrides,
+  };
+}
+
+test("el asunto dice cuántos comprobantes hay cuando son varios", () => {
+  assert.equal(
+    asuntoDelCorreo([entrada(), entrada({ id: 2, numero: 2 })]),
+    "Comprobantes pendientes de pago (2)",
+  );
+});
+
+test("el asunto va en singular con un solo comprobante", () => {
+  assert.equal(
+    asuntoDelCorreo([entrada()]),
+    "Comprobante pendiente de pago",
+  );
+});
+
+test("el asunto no rompe sin comprobantes", () => {
+  assert.equal(asuntoDelCorreo([]), "Comprobantes pendientes de pago");
+  assert.equal(asuntoDelCorreo(), "Comprobantes pendientes de pago");
+});
+
+test("el texto saluda al cliente por su razón social", () => {
+  const { texto } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  assert.match(texto, /AUSTRAL TECH S\.A\./);
+});
+
+test("el texto lista cada comprobante con su vencimiento", () => {
+  const { texto } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada(), entrada({ id: 2, codigo: "CEA", numero: 14068, letra: null, fecha_vencimiento: null })],
+  });
+
+  assert.match(texto, /FEA A 00097213/);
+  assert.match(texto, /FEA A 00097213 — vence 10\/12\/2026/);
+  assert.match(texto, /CEA 00014068/);
+  assert.doesNotMatch(texto, /CEA 00014068 — vence/);
+});
+
+test("el texto avisa que los comprobantes van adjuntos", () => {
+  const { texto } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  assert.match(texto, /adjunt/i);
+  assert.match(texto, /PDF/i);
+});
+
+test("sin razón social no queda un saludo vacío", () => {
+  const { texto } = cuerpoDelCorreo({ razonSocial: "  ", entradas: [entrada()] });
+
+  assert.match(texto, /Hola/);
+  assert.doesNotMatch(texto, /Hola\s*:/);
+});
+
+test("el HTML escapa lo que viene de los datos", () => {
+  const { html } = cuerpoDelCorreo({
+    razonSocial: '<script>alert("x")</script>',
+    entradas: [entrada({ codigo: "A<B", numero: 1 })],
+  });
+
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /A&lt;B/);
+});
+
+test("el HTML muestra las etiquetas y el vencimiento formateado", () => {
+  const { html } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  assert.match(html, /FEA A 00097213/);
+  assert.match(html, /10\/12\/2026/);
+});
+
+test("no inventa una fecha cuando el comprobante no tiene vencimiento", () => {
+  const { html, texto } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada({ fecha_vencimiento: null })],
+  });
+
+  assert.doesNotMatch(texto, /vence/);
+  assert.match(html, /—/);
+});
+
+test("el HTML titula las columnas con los encabezados de la plantilla", () => {
+  const { html } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  assert.match(html, />Comprobante<\/th>/);
+  assert.match(html, />Vencimiento<\/th>/);
+});
+
+test("el cierre y la nota son los mismos en el texto plano y en el HTML", () => {
+  const { html, texto } = cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  for (const cuerpo of [texto, html]) {
+    assert.match(cuerpo, /Aloi Sanitarios/);
+    assert.match(cuerpo, /esta casilla no es supervisada/);
+    assert.doesNotMatch(cuerpo, /Su estudio contable/);
+  }
+});
