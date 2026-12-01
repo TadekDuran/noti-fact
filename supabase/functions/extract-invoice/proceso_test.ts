@@ -172,3 +172,70 @@ Deno.test("un PDF ilegible reporta el error y no rompe el lote", async () => {
   assertEquals(subidas.length, 0);
   assertEquals(resumirLote([resultado]).status, 400);
 });
+
+function subidoresQueNoDebenLlamarse(llamadas: {
+  yaExiste: number;
+  identificado: number;
+  cuarentena: number;
+}): Subidores {
+  return {
+    yaExisteConOtroContenido: async () => {
+      llamadas.yaExiste++;
+      throw new Error("Storage no debe tocarse en modo identificar");
+    },
+    identificado: async () => {
+      llamadas.identificado++;
+      throw new Error("Storage no debe tocarse en modo identificar");
+    },
+    cuarentena: async () => {
+      llamadas.cuarentena++;
+      throw new Error("Storage no debe tocarse en modo identificar");
+    },
+  };
+}
+
+Deno.test("en modo identificar no toca Storage en ninguna muestra", async () => {
+  for (const { nombre, bytes } of muestras) {
+    const llamadas = { yaExiste: 0, identificado: 0, cuarentena: 0 };
+
+    const resultado = await procesarArchivo(
+      new File([bytes], nombre, { type: "application/pdf" }),
+      subidoresQueNoDebenLlamarse(llamadas),
+      { almacenar: false },
+    );
+
+    assertEquals(resultado.error, null, nombre);
+    assertEquals(resultado.identificado, true, nombre);
+    assertEquals(resultado.storage_path, null, nombre);
+    assertEquals(llamadas, { yaExiste: 0, identificado: 0, cuarentena: 0 }, nombre);
+  }
+});
+
+Deno.test("en modo identificar un PDF sin identidad no va a cuarentena", async () => {
+  const cuerpo = [
+    "%PDF-1.4",
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj",
+    "4 0 obj << /Length 43 >> stream",
+    "BT /F1 12 Tf 100 100 Td (Hola mundo) Tj ET",
+    "endstream endobj",
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+    "trailer << /Root 1 0 R >>",
+    "%%EOF",
+  ].join("\n");
+
+  const llamadas = { yaExiste: 0, identificado: 0, cuarentena: 0 };
+
+  const resultado = await procesarArchivo(
+    new File([new TextEncoder().encode(cuerpo)], "sindatos.pdf", {
+      type: "application/pdf",
+    }),
+    subidoresQueNoDebenLlamarse(llamadas),
+    { almacenar: false },
+  );
+
+  assertEquals(resultado.identificado, false);
+  assertEquals(resultado.storage_path, null);
+  assertEquals(llamadas, { yaExiste: 0, identificado: 0, cuarentena: 0 });
+});
