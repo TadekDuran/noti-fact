@@ -130,7 +130,7 @@ Copiar `.env.example` a `.env.local` y completar:
   `telefonos`, `entradas`, `pendientes` y `notificadas`.
 - `PATCH /api/entradas` — cambia el estado de una lista de entradas. Cuerpo
   `{ ids: number[], estado: "pendiente" | "notificado" }`; responde
-  `{ actualizadas }`. No envía nada: el envío real todavía no existe.
+  `{ actualizadas }`. No envía nada: el envío real es `POST /api/notificaciones`.
 - `POST /api/extract` — sube PDFs y devuelve su identidad.
 - `POST /api/clientes/import` — importa la planilla de contactos a
   `public.clientes`. Acepta cualquier formato de la tabla de arriba y detecta la
@@ -141,6 +141,11 @@ Copiar `.env.example` a `.env.local` y completar:
   y los contactos, persiste la foto en `public.entradas` y el log en
   `public.lotes_carga` de forma atómica, y devuelve el lote con `loteId`. Acepta
   cualquier formato y detecta la hoja por sus encabezados.
+- `POST /api/notificaciones` — envía de verdad. Cuerpo
+  `{ lote_id, canal, clientes }` con `canal` en `email`, `telefono` o `ambos`.
+  Manda un correo por cliente con los PDFs de sus comprobantes pendientes del
+  lote y registra el envío en `public.notificaciones`. Responde
+  `{ lote, canal, resumen, resultados, actualizadas, error_registro }`.
 
 Ambas rutas devuelven `hoja` (la que se leyó), `formato` (el detectado) y
 `filaEncabezado` (dónde estaba la fila de títulos). Si ninguna hoja cumple el
@@ -155,5 +160,31 @@ cliente que llega idéntico no se actualiza ni se reporta como actualizado. Para
 quitar un contacto puntual se usa `PATCH` con `null`; para dar de baja al cliente
 entero, `DELETE`.
 
-Todas las rutas exigen sesión de admin. El envío de notificaciones todavía no
-está implementado.
+Todas las rutas exigen sesión de admin.
+
+## Notificaciones
+
+Cada envío es por cliente, no por comprobante: un correo con todos sus PDFs
+pendientes del lote. El registro vive en `public.notificaciones` con unique
+`(lote_id, nro_cliente, canal)`, que es la llave de idempotencia: el mismo lote
+no se manda dos veces y un lote nuevo habilita volver a notificar.
+
+Antes de llamar al proveedor la fila nace en `en_curso`; al terminar pasa a
+`enviado` (con el id del proveedor) o `error` (con el mensaje tal cual lo
+devolvió Resend). Un `en_curso` abandonado por más de 15 minutos se puede
+retomar, para que un proceso muerto no deje a un cliente sin notificar nunca.
+
+Solo se marcan `notificado` las entradas que viajaron adjuntas y cuyo correo el
+proveedor aceptó. Una entrada sin PDF no se inventa: el cliente queda `omitido`
+con motivo `sin_pdf` y sigue `pendiente` para la próxima carga.
+
+### Canales
+
+- `email` — Resend. Requiere `RESEND_API_KEY` y `RESEND_FROM_EMAIL` en el servidor;
+  sin ellas la ruta responde `503` y no escribe nada.
+- `telefono` — WhatsApp. Todavía no está implementado: Meta exige una plantilla
+  aprobada y codificar un nombre adivinado sería un error silencioso. La ruta
+  responde `409` con `motivo: "whatsapp_no_configurado"`.
+- `ambos` — manda el correo y reporta WhatsApp como omitido, sin fingir que
+  salió.
+
