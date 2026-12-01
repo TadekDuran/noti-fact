@@ -52,3 +52,4 @@ supabase/.temp/
 # real client data used as samples: CUITs, razones sociales and amounts
 example_pdf/
 example_excel/
+prueba/
