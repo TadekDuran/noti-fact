@@ -8,12 +8,14 @@ import {
   mapearCliente,
 } from '@/lib/clientes/vista.mjs';
 import { mensajeImportacion } from '@/lib/clientes/importacion.mjs';
+import { describirResultado } from '@/lib/notificaciones/vista.mjs';
 import {
   actualizarCliente,
   borrarCliente,
   importarClientes,
   listarClientes,
   listarResumenEntradas,
+  notificarClientes,
   previsualizarImportacion,
 } from './carga-api';
 import ClientesView from './clientes-view';
@@ -155,21 +157,24 @@ export default function ClientesModule() {
   }
 
   /**
-   * Confirmación del diálogo de notificación masiva. Hoy es vista previa: no
-   * envía nada, solo informa qué se habría mandado y por qué canal.
+   * Confirmación del diálogo de notificación masiva. Envía de verdad y
+   * devuelve el resultado al diálogo, que lo muestra por cliente. La selección
+   * se limpia cuando el diálogo se cierra, no acá.
    */
-  function handleNotificarClientes({ canal, resumen }) {
-    const etiquetasCanal = {
-      ambos: 'correo y teléfono',
-      email: 'correo electrónico',
-      telefono: 'teléfono',
-    };
-    const canalTexto = etiquetasCanal[canal] ?? canal;
-    const cantidad = resumen?.alcanzables ?? 0;
+  async function handleNotificarClientes({ canal, clients, loteId }) {
+    const resultado = await notificarClientes({
+      loteId,
+      canal,
+      clientes: clients.map((cliente) => cliente.nroCliente),
+    });
 
-    showToast(
-      `Notificación preparada por ${canalTexto} para ${cantidad} cliente${cantidad === 1 ? '' : 's'} (vista previa).`,
-    );
+    await cargarClientes();
+    refreshBadges();
+
+    const { tono, mensaje } = describirResultado(resultado);
+    showToast(mensaje, tono);
+
+    return resultado;
   }
 
   /**

@@ -239,9 +239,17 @@ export default function ClientesView({
   }
 
   function handleConfirmarNotificacion(payload) {
+    return onNotifyClients?.(payload);
+  }
+
+  /**
+   * Cierra el diálogo de notificación. La selección se limpia recién acá y no
+   * al confirmar: el diálogo muestra el resultado por cliente y, si vaciáramos
+   * la selección antes, se quedaría sin destinatarios que listar.
+   */
+  function handleCerrarNotificacion() {
     setNotificarAbierto(false);
     setSeleccionadosIds([]);
-    onNotifyClients?.(payload);
   }
 
   /**
@@ -716,7 +724,8 @@ export default function ClientesView({
         key={`notificar-${notificarAbierto ? 'abierto' : 'cerrado'}`}
         open={notificarAbierto}
         clients={clientesSeleccionados}
-        onClose={() => setNotificarAbierto(false)}
+        loteId={resumenEntradas.lote?.id ?? null}
+        onClose={handleCerrarNotificacion}
         onConfirm={handleConfirmarNotificacion}
       />
 

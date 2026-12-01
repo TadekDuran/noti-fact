@@ -342,3 +342,37 @@ export async function listarResumenEntradas({ lote = null } = {}) {
     porCliente: Array.isArray(cuerpo?.porCliente) ? cuerpo.porCliente : [],
   };
 }
+
+/**
+ * Envía de verdad las notificaciones de un lote.
+ *
+ * Un correo por cliente con sus comprobantes pendientes adjuntos. El servidor
+ * decide qué se omite y por qué: acá no se adivina nada, solo se transporta.
+ *
+ * Devuelve `{ resumen, resultados, actualizadas, errorRegistro }`. `resumen`
+ * son los contadores, `resultados` el detalle por cliente y `actualizadas` las
+ * entradas que quedaron `notificado`.
+ */
+export async function notificarClientes({ loteId, canal, clientes }) {
+  const respuesta = await fetch('/api/notificaciones', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lote_id: loteId, canal, clientes }),
+  });
+  const cuerpo = await leerJson(respuesta);
+
+  if (!respuesta.ok) {
+    throw new Error(
+      cuerpo?.error ?? `No se pudieron enviar las notificaciones (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    lote: cuerpo?.lote ?? loteId,
+    canal: cuerpo?.canal ?? canal,
+    resumen: cuerpo?.resumen ?? {},
+    resultados: Array.isArray(cuerpo?.resultados) ? cuerpo.resultados : [],
+    actualizadas: cuerpo?.actualizadas ?? 0,
+    errorRegistro: cuerpo?.error_registro ?? null,
+  };
+}

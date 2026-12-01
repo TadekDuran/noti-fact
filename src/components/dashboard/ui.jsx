@@ -164,6 +164,7 @@ export function StatusDot({ status }) {
 const TOAST_DOTS = {
   positive: 'bg-emerald-500',
   warning: 'bg-amber-500',
+  danger: 'bg-red-500',
   neutral: 'bg-zinc-400',
 };
 
