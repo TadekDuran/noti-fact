@@ -16,10 +16,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // detrás de un proxy (Vercel, Supabase, Docker).
   trustHost: true,
 
-  session: {
+session: {
     strategy: "jwt",
-    // Ventana corta a propósito: menos tiempo de exposición si algo se filtra.
-    maxAge: 60 * 60 * 8, // 8 horas
+    maxAge: 60 * 60 * 24 * 14, // 14 días de duración total
+    updateAge: 60 * 60 * 24,   // Se renueva el vencimiento cada 24 horas de actividad (valor por defecto)
   },
 
   pages: {
