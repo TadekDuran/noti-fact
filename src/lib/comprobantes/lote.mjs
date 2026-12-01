@@ -19,6 +19,8 @@
  *   3. Un PDF que no cruza con ningún comprobante se reporta. Nunca se descarta:
  *      puede ser un comprobante que el export no trajo.
  *   4. El Consumidor Final no es un cliente: se ignora entero y se cuenta aparte.
+ *   5. Solo las filas `PEN` son el lote. Cualquier otro estado no es una deuda
+ *      pendiente: se ignora entero y se cuenta aparte.
  */
 
 import { normalizarNumero } from "./identity.mjs";
@@ -83,12 +85,27 @@ export function armarLote({
   archivos = [],
   contactos = null,
 } = {}) {
-  // --- 0. Consumidor Final ---------------------------------------------------
+  // --- 0. Filas fuera de PEN y Consumidor Final -----------------------------
+
+  // El lote es la deuda pendiente: un comprobante `PAR`, `PAG` o cualquier otro
+  // estado no se reclama y no forma parte de nada. Se cuenta aparte para que la
+  // omisión sea visible, pero no genera paquete, entrada, alta ni reporte de
+  // "no notificable": no es un dato del lote.
+  const pendientes = validas.filter((comprobante) => comprobante.estado === "PEN");
+  const omitidasNoPendientes = validas.length - pendientes.length;
+
+  // Identidades que sí existen en la planilla pero fuera de `PEN`: un PDF con
+  // esa identidad no es un archivo sin comprobante, es un archivo no pendiente.
+  const identidadesNoPendientes = new Set(
+    validas
+      .filter((comprobante) => comprobante.estado !== "PEN")
+      .map((comprobante) => clave(comprobante.codigo, comprobante.numero)),
+  );
 
   // No es un cliente: se ignora antes de agrupar, persistir o contar. No entra
   // en paquetes, entradas, contactos ni altas de cartera.
-  const consumidorFinal = validas.filter(esConsumidorFinal);
-  const delLote = validas.filter((comprobante) => !esConsumidorFinal(comprobante));
+  const consumidorFinal = pendientes.filter(esConsumidorFinal);
+  const delLote = pendientes.filter((comprobante) => !esConsumidorFinal(comprobante));
 
   // --- 1. Identidades repetidas dentro de la planilla ------------------------
 
@@ -184,7 +201,7 @@ export function armarLote({
         numero: comprobante.numero,
         cliente_codigo: comprobante.cliente_codigo,
         razon_social: comprobante.razon_social,
-        motivo: archivosPorClave.has(k) ? "archivo_ambiguo" : "sin_archivo",
+        motivo: (archivosPorClave.get(k)?.length ?? 0) > 1 ? "archivo_ambiguo" : "sin_archivo",
       });
     }
 
@@ -300,28 +317,55 @@ export function armarLote({
     (a, b) => a.nro_cliente - b.nro_cliente,
   );
 
-  // --- 8. Archivos que no cruzan con la planilla ----------------------------
+  // --- 8. Archivos que no cruzan con el lote --------------------------------
 
   const identidadesPlanilla = new Set(
     unicas.map((comprobante) => clave(comprobante.codigo, comprobante.numero)),
   );
 
   const archivosSinComprobante = [];
+  const archivosNoPendientes = [];
 
   for (const archivo of archivos) {
     const identidad = identidadArchivo(archivo);
     if (!identidad) continue;
-    if (identidadesPlanilla.has(clave(identidad.codigo, identidad.numero))) continue;
 
-    archivosSinComprobante.push({
+    const k = clave(identidad.codigo, identidad.numero);
+    if (identidadesPlanilla.has(k)) continue;
+
+    const reporte = {
       archivo: archivo?.archivo ?? null,
       storage_path: archivo?.storage_path ?? null,
       codigo: identidad.codigo,
       numero: identidad.numero,
-    });
+    };
+
+    // Estaba en la planilla pero en una fila que no es una deuda pendiente.
+    if (identidadesNoPendientes.has(k)) {
+      archivosNoPendientes.push(reporte);
+      continue;
+    }
+
+    archivosSinComprobante.push(reporte);
   }
 
-  // --- 9. Resumen -----------------------------------------------------------
+  // --- 9. PDFs que el lote necesita almacenar -------------------------------
+
+  // Solo se guarda lo que puede quedar asociado a una entrada persistida: un
+  // comprobante notificable con exactamente un PDF identificado. Dos PDFs para
+  // la misma identidad son ambiguos y no se sube ninguno.
+  const pdfsRequeridos = notificables
+    .filter(
+      (comprobante) =>
+        (archivosPorClave.get(clave(comprobante.codigo, comprobante.numero)) ?? [])
+          .length === 1,
+    )
+    .map((comprobante) => ({
+      codigo: comprobante.codigo,
+      numero: comprobante.numero,
+    }));
+
+  // --- 10. Resumen ----------------------------------------------------------
 
   return {
     resumen: {
@@ -334,10 +378,12 @@ export function armarLote({
       sinPdf: sinPdf.length,
       archivos: archivos.length,
       archivosSinComprobante: archivosSinComprobante.length,
+      archivosNoPendientes: archivosNoPendientes.length,
       archivosSinIdentificar: archivosSinIdentificar.length,
       archivosDuplicados: archivosDuplicados.length,
       duplicadas: duplicadas.length,
       rechazadas: rechazadas.length,
+      omitidasNoPendientes,
       paquetesCompletos: paquetes.filter((paquete) => paquete.completo).length,
       paquetesConContacto: paquetes.filter((paquete) => paquete.tieneContacto).length,
       sinContacto: sinContacto.length,
@@ -352,8 +398,10 @@ export function armarLote({
     contactosSinComprobante,
     sinPdf,
     archivosSinComprobante,
+    archivosNoPendientes,
     archivosSinIdentificar,
     archivosDuplicados,
+    pdfsRequeridos,
     noNotificables,
     duplicadas,
     rechazadas,

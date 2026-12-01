@@ -435,3 +435,122 @@ test("un contacto que no aparece en la planilla se reporta, no se descarta", () 
   ]);
   assert.equal(lote.resumen.contactosSinComprobante, 1);
 });
+
+test("solo las filas PEN entran al lote; el resto se cuenta y se ignora", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ numero: 1 }),
+      comprobante({
+        numero: 2,
+        estado: "PAR",
+        saldo: 1000,
+        notificable: false,
+        motivo_no_notificable: "estado_no_pendiente",
+      }),
+      comprobante({
+        numero: 3,
+        estado: "PAG",
+        saldo: 0,
+        notificable: false,
+        motivo_no_notificable: "estado_no_pendiente",
+      }),
+    ],
+    archivos: [
+      archivo({ numero: 1, storage_path: "FEA/1.pdf" }),
+      archivo({ numero: 2, storage_path: "FEA/2.pdf" }),
+    ],
+  });
+
+  assert.equal(lote.resumen.comprobantes, 1);
+  assert.equal(lote.resumen.omitidasNoPendientes, 2);
+  assert.equal(lote.resumen.entradas, 1);
+  assert.deepEqual(lote.entradas.map((entrada) => entrada.numero), [1]);
+  assert.equal(lote.resumen.notificables, 1);
+  assert.equal(lote.resumen.noNotificables, 0);
+  assert.deepEqual(lote.noNotificables, []);
+  assert.deepEqual(
+    lote.paquetes.flatMap((paquete) => paquete.comprobantes.map((c) => c.numero)),
+    [1],
+  );
+  assert.deepEqual(lote.clientesNuevos, [
+    { nro_cliente: 10001, razon_social: "AUSTRAL TECH S.A." },
+  ]);
+});
+
+test("el PDF de una fila no pendiente se reporta aparte y no entra al lote", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ numero: 1 }),
+      comprobante({
+        numero: 2,
+        estado: "PAG",
+        saldo: 0,
+        notificable: false,
+        motivo_no_notificable: "estado_no_pendiente",
+      }),
+    ],
+    archivos: [
+      archivo({ numero: 1, storage_path: "FEA/1.pdf" }),
+      archivo({ numero: 2, storage_path: "FEA/2.pdf" }),
+      archivo({ numero: 99999, storage_path: "FEA/99999.pdf" }),
+    ],
+  });
+
+  assert.deepEqual(lote.archivosNoPendientes.map((a) => a.numero), [2]);
+  assert.deepEqual(lote.archivosSinComprobante.map((a) => a.numero), [99999]);
+  assert.equal(lote.resumen.archivosNoPendientes, 1);
+  assert.equal(lote.resumen.archivosSinComprobante, 1);
+  assert.deepEqual(
+    lote.entradas.map((entrada) => entrada.pdf_path),
+    ["FEA/1.pdf"],
+  );
+});
+
+test("una identidad repetida fuera de PEN no se cuenta como duplicada", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ numero: 1 }),
+      comprobante({ numero: 2, estado: "PAR", notificable: false }),
+      comprobante({ numero: 2, estado: "PAR", notificable: false }),
+    ],
+  });
+
+  assert.equal(lote.resumen.duplicadas, 0);
+  assert.deepEqual(lote.duplicadas, []);
+  assert.equal(lote.resumen.omitidasNoPendientes, 2);
+});
+
+test("pdfsRequeridos expone solo notificables con un unico PDF", () => {
+  const lote = armarLote({
+    validas: [
+      comprobante({ numero: 1 }),
+      comprobante({ numero: 2 }),
+      comprobante({ numero: 3 }),
+      comprobante({
+        numero: 4,
+        saldo: 0,
+        notificable: false,
+        motivo_no_notificable: "saldo_cero",
+      }),
+    ],
+    archivos: [
+      archivo({ numero: 1 }),
+      archivo({ numero: 2, archivo: "a.pdf" }),
+      archivo({ numero: 2, archivo: "b.pdf" }),
+      // El 3 no tiene PDF.
+      archivo({ numero: 4 }),
+    ],
+  });
+
+  assert.deepEqual(lote.pdfsRequeridos, [{ codigo: "FEA", numero: 1 }]);
+});
+
+test("un archivo identificado sin path de Storage se reporta como sin archivo", () => {
+  const lote = armarLote({
+    validas: [comprobante()],
+    archivos: [archivo({ storage_path: null })],
+  });
+
+  assert.equal(lote.resumen.sinPdf, 1);
+  assert.equal(lote.sinPdf[0].motivo, "sin_archivo");
+});
