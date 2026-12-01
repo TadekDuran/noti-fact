@@ -33,8 +33,8 @@ test("el asunto no rompe sin comprobantes", () => {
   assert.equal(asuntoDelCorreo(), "Comprobantes pendientes de pago");
 });
 
-test("el texto saluda al cliente por su razón social", () => {
-  const { texto } = cuerpoDelCorreo({
+test("el texto saluda al cliente por su razón social", async () => {
+  const { texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
@@ -42,8 +42,8 @@ test("el texto saluda al cliente por su razón social", () => {
   assert.match(texto, /AUSTRAL TECH S\.A\./);
 });
 
-test("el texto lista cada comprobante con su vencimiento", () => {
-  const { texto } = cuerpoDelCorreo({
+test("el texto lista cada comprobante con su vencimiento", async () => {
+  const { texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada(), entrada({ id: 2, codigo: "CEA", numero: 14068, letra: null, fecha_vencimiento: null })],
   });
@@ -54,8 +54,8 @@ test("el texto lista cada comprobante con su vencimiento", () => {
   assert.doesNotMatch(texto, /CEA 00014068 — vence/);
 });
 
-test("el texto avisa que los comprobantes van adjuntos", () => {
-  const { texto } = cuerpoDelCorreo({
+test("el texto avisa que los comprobantes van adjuntos", async () => {
+  const { texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
@@ -64,15 +64,15 @@ test("el texto avisa que los comprobantes van adjuntos", () => {
   assert.match(texto, /PDF/i);
 });
 
-test("sin razón social no queda un saludo vacío", () => {
-  const { texto } = cuerpoDelCorreo({ razonSocial: "  ", entradas: [entrada()] });
+test("sin razón social no queda un saludo vacío", async () => {
+  const { texto } = await cuerpoDelCorreo({ razonSocial: "  ", entradas: [entrada()] });
 
   assert.match(texto, /Hola/);
   assert.doesNotMatch(texto, /Hola\s*:/);
 });
 
-test("el HTML escapa lo que viene de los datos", () => {
-  const { html } = cuerpoDelCorreo({
+test("el HTML escapa lo que viene de los datos", async () => {
+  const { html } = await cuerpoDelCorreo({
     razonSocial: '<script>alert("x")</script>',
     entradas: [entrada({ codigo: "A<B", numero: 1 })],
   });
@@ -82,8 +82,8 @@ test("el HTML escapa lo que viene de los datos", () => {
   assert.match(html, /A&lt;B/);
 });
 
-test("el HTML muestra las etiquetas y el vencimiento formateado", () => {
-  const { html } = cuerpoDelCorreo({
+test("el HTML muestra las etiquetas y el vencimiento formateado", async () => {
+  const { html } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
@@ -92,8 +92,8 @@ test("el HTML muestra las etiquetas y el vencimiento formateado", () => {
   assert.match(html, /10\/12\/2026/);
 });
 
-test("no inventa una fecha cuando el comprobante no tiene vencimiento", () => {
-  const { html, texto } = cuerpoDelCorreo({
+test("no inventa una fecha cuando el comprobante no tiene vencimiento", async () => {
+  const { html, texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada({ fecha_vencimiento: null })],
   });
@@ -102,8 +102,8 @@ test("no inventa una fecha cuando el comprobante no tiene vencimiento", () => {
   assert.match(html, /—/);
 });
 
-test("el HTML titula las columnas con los encabezados de la plantilla", () => {
-  const { html } = cuerpoDelCorreo({
+test("el HTML titula las columnas con los encabezados de la plantilla", async () => {
+  const { html } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
@@ -112,8 +112,29 @@ test("el HTML titula las columnas con los encabezados de la plantilla", () => {
   assert.match(html, />Vencimiento<\/th>/);
 });
 
-test("el cierre y la nota son los mismos en el texto plano y en el HTML", () => {
-  const { html, texto } = cuerpoDelCorreo({
+test("el HTML se renderiza con la estructura y componentes de React Email", async () => {
+  const { html } = await cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  assert.match(html, /<!DOCTYPE html/i);
+  assert.match(html, /<html[^>]*lang="es"/i);
+  assert.match(html, /data-skip-in-text="true"/);
+});
+
+test("el HTML evita <hr> para que Gmail no recorte el pie de página", async () => {
+  const { html } = await cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  assert.doesNotMatch(html, /<hr\b/i);
+  assert.match(html, /border-top:1px solid #e4e4e7/);
+});
+
+test("el cierre y la nota son los mismos en el texto plano y en el HTML", async () => {
+  const { html, texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });

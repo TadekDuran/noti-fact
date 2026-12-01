@@ -1,20 +1,34 @@
 /**
- * Texto del correo de notificación de comprobantes pendientes.
+ * Texto y plantilla React Email del correo de notificación de comprobantes pendientes.
  *
- * Puro a propósito: no toca red ni React. El asunto y el cuerpo salen de las
- * mismas entradas que se adjuntan, así el correo nunca promete un comprobante
- * que no viaja en el mensaje.
+ * El asunto y el cuerpo salen de las mismas entradas que se adjuntan, así el
+ * correo nunca promete un comprobante que no viaja en el mensaje.
  *
- * La copia vive una sola vez, en `PLANTILLA`. El texto plano y el HTML son dos
- * renderizados de esa misma plantilla: el cliente de correo elige cuál muestra
- * (Gmail muestra el HTML) y no pueden divergir. Si hay que cambiar una frase,
- * se cambia acá y sale en los dos.
+ * La copia vive una sola vez, en `PLANTILLA`. El texto plano y el HTML (armado
+ * con componentes de React Email) son dos renderizados de esa misma plantilla:
+ * el cliente de correo elige cuál muestra y no pueden divergir. Si hay que
+ * cambiar una frase, se cambia acá y sale en los dos.
  */
+
+import { createElement } from "react";
+import {
+  Body,
+  Container,
+  Head,
+  Heading,
+  Html,
+  Preview,
+  Section,
+  Text,
+  render,
+} from "react-email";
 
 import {
   etiquetaComprobante,
   formatearFechaCorta,
 } from "../comprobantes/etiqueta.mjs";
+
+const h = createElement;
 
 /**
  * Copia del correo. Única fuente: el asunto, el texto plano y el HTML salen de
@@ -37,23 +51,145 @@ const PLANTILLA = {
   encabezadoVencimiento: "Vencimiento",
 };
 
-const ESTILO_CELDA =
-  "border-bottom:1px solid #e4e4e7;padding:6px 12px 6px 0;text-align:left;font-size:14px;color:#18181b";
-
-const ESTILO_ENCABEZADO = `${ESTILO_CELDA};font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#71717a`;
-
-const ESTILO_NOTA =
-  "margin:16px 0 0;padding-top:12px;border-top:1px solid #e4e4e7;color:#71717a;font-size:12px";
-
-/** Escapa los cinco caracteres que rompen el HTML. Los datos vienen del Excel. */
-function escaparHtml(valor) {
-  return String(valor ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+const ESTILOS = {
+  body: {
+    backgroundColor: "#f4f4f5",
+    fontFamily:
+      "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+    color: "#18181b",
+    margin: "0",
+    padding: "32px 16px",
+  },
+  container: {
+    maxWidth: "560px",
+    margin: "0 auto",
+    backgroundColor: "#ffffff",
+    border: "1px solid #e4e4e7",
+    borderRadius: "12px",
+    overflow: "hidden",
+  },
+  header: {
+    padding: "24px 28px 18px",
+    borderBottom: "1px solid #f4f4f5",
+    backgroundColor: "#fafafa",
+  },
+  brandBadge: {
+    fontSize: "11px",
+    fontWeight: 600,
+    textTransform: "uppercase",
+    letterSpacing: "0.08em",
+    color: "#71717a",
+    margin: "0 0 6px",
+  },
+  title: {
+    fontSize: "18px",
+    fontWeight: 600,
+    color: "#18181b",
+    margin: "0",
+    lineHeight: "1.35",
+  },
+  content: {
+    padding: "24px 28px",
+  },
+  saludo: {
+    fontSize: "15px",
+    fontWeight: 600,
+    color: "#18181b",
+    lineHeight: "1.5",
+    margin: "0 0 12px",
+  },
+  paragraph: {
+    fontSize: "14px",
+    color: "#3f3f46",
+    lineHeight: "1.6",
+    margin: "0 0 16px",
+  },
+  tableWrapper: {
+    border: "1px solid #e4e4e7",
+    borderRadius: "8px",
+    overflow: "hidden",
+    margin: "0 0 18px",
+  },
+  table: {
+    width: "100%",
+    borderCollapse: "collapse",
+  },
+  th: {
+    backgroundColor: "#fafafa",
+    borderBottom: "1px solid #e4e4e7",
+    padding: "10px 14px",
+    textAlign: "left",
+    fontSize: "11px",
+    fontWeight: 600,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    color: "#71717a",
+  },
+  thRight: {
+    backgroundColor: "#fafafa",
+    borderBottom: "1px solid #e4e4e7",
+    padding: "10px 14px",
+    textAlign: "right",
+    fontSize: "11px",
+    fontWeight: 600,
+    textTransform: "uppercase",
+    letterSpacing: "0.05em",
+    color: "#71717a",
+  },
+  td: {
+    borderBottom: "1px solid #f4f4f5",
+    padding: "11px 14px",
+    textAlign: "left",
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "#18181b",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  tdRight: {
+    borderBottom: "1px solid #f4f4f5",
+    padding: "11px 14px",
+    textAlign: "right",
+    fontSize: "13px",
+    color: "#52525b",
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+  },
+  callout: {
+    backgroundColor: "#fafafa",
+    border: "1px solid #e4e4e7",
+    borderRadius: "8px",
+    padding: "12px 14px",
+    margin: "0 0 16px",
+  },
+  calloutText: {
+    fontSize: "13px",
+    color: "#27272a",
+    lineHeight: "1.5",
+    margin: "0",
+  },
+  aviso: {
+    fontSize: "12px",
+    color: "#71717a",
+    lineHeight: "1.5",
+    margin: "0 0 20px",
+  },
+  firma: {
+    fontSize: "14px",
+    color: "#18181b",
+    lineHeight: "1.5",
+    margin: "0",
+  },
+  footer: {
+    padding: "16px 28px 20px",
+    borderTop: "1px solid #e4e4e7",
+    backgroundColor: "#fafafa",
+  },
+  nota: {
+    margin: "0",
+    color: "#71717a",
+    fontSize: "12px",
+    lineHeight: "1.5",
+  },
+};
 
 /**
  * Asunto: el conteo ayuda a saber de qué se trata sin abrir el correo.
@@ -86,16 +222,6 @@ function lineaDe(entrada) {
   return `${etiqueta}${vencimiento}`;
 }
 
-/** Fila de la tabla HTML con los mismos datos que `lineaDe`. */
-function filaHtml(entrada) {
-  const estilo = `${ESTILO_CELDA};font-family:ui-monospace,SFMono-Regular,Menlo,monospace`;
-
-  return [
-    `<tr><td style="${estilo}">${escaparHtml(etiquetaComprobante(entrada))}</td>`,
-    `<td style="${estilo}">${escaparHtml(formatearFechaCorta(entrada?.fecha_vencimiento))}</td></tr>`,
-  ].join("");
-}
-
 function textoDelCorreo(saludo, lista) {
   return [
     saludo,
@@ -116,35 +242,125 @@ function textoDelCorreo(saludo, lista) {
   ].join("\n");
 }
 
+/**
+ * Componente de React Email para la notificación de comprobantes pendientes.
+ */
+export function CorreoComprobantesPendientes({ saludo, entradas = [] } = {}) {
+  const asunto = asuntoDelCorreo(entradas);
+  const ultimoIndice = entradas.length - 1;
+
+  return h(
+    Html,
+    { lang: "es", dir: "ltr" },
+    h(Head, null),
+    h(Preview, null, `${saludo} ${PLANTILLA.intro}`),
+    h(
+      Body,
+      { lang: "es", dir: "ltr", style: ESTILOS.body },
+      h(
+        Container,
+        { style: ESTILOS.container },
+        h(
+          Section,
+          { style: ESTILOS.header },
+          h(Text, { style: ESTILOS.brandBadge }, PLANTILLA.firma),
+          h(Heading, { as: "h1", style: ESTILOS.title }, asunto),
+        ),
+        h(
+          Section,
+          { style: ESTILOS.content },
+          h(Text, { style: ESTILOS.saludo }, saludo),
+          h(Text, { style: ESTILOS.paragraph }, PLANTILLA.intro),
+          h(
+            "div",
+            { style: ESTILOS.tableWrapper },
+            h(
+              "table",
+              {
+                cellPadding: "0",
+                cellSpacing: "0",
+                border: "0",
+                style: ESTILOS.table,
+              },
+              h(
+                "thead",
+                null,
+                h(
+                  "tr",
+                  null,
+                  h("th", { style: ESTILOS.th }, PLANTILLA.encabezadoComprobante),
+                  h(
+                    "th",
+                    { style: ESTILOS.thRight },
+                    PLANTILLA.encabezadoVencimiento,
+                  ),
+                ),
+              ),
+              h(
+                "tbody",
+                null,
+                entradas.map((entrada, indice) => {
+                  const esUltima = indice === ultimoIndice;
+                  const estiloIzq = esUltima
+                    ? { ...ESTILOS.td, borderBottom: "none" }
+                    : ESTILOS.td;
+                  const estiloDer = esUltima
+                    ? { ...ESTILOS.tdRight, borderBottom: "none" }
+                    : ESTILOS.tdRight;
+
+                  return h(
+                    "tr",
+                    { key: entrada?.id ?? indice },
+                    h("td", { style: estiloIzq }, etiquetaComprobante(entrada)),
+                    h(
+                      "td",
+                      { style: estiloDer },
+                      formatearFechaCorta(entrada?.fecha_vencimiento),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+          h(
+            "div",
+            { style: ESTILOS.callout },
+            h(Text, { style: ESTILOS.calloutText }, PLANTILLA.adjuntos),
+          ),
+          h(Text, { style: ESTILOS.aviso }, PLANTILLA.aviso),
+          h(
+            Text,
+            { style: ESTILOS.firma },
+            PLANTILLA.despedida,
+            h("br", null),
+            h("strong", null, PLANTILLA.firma),
+          ),
+        ),
+        h(
+          Section,
+          { style: ESTILOS.footer },
+          h(Text, { style: ESTILOS.nota }, PLANTILLA.nota),
+        ),
+      ),
+    ),
+  );
+}
+
 function htmlDelCorreo(saludo, lista) {
-  return [
-    '<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#18181b;line-height:1.5;max-width:560px">',
-    `<p style="margin:0 0 12px">${escaparHtml(saludo)}</p>`,
-    `<p style="margin:0 0 12px">${escaparHtml(PLANTILLA.intro)}</p>`,
-    '<table cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:0 0 12px">',
-    `<thead><tr><th style="${ESTILO_ENCABEZADO}">${escaparHtml(PLANTILLA.encabezadoComprobante)}</th><th style="${ESTILO_ENCABEZADO}">${escaparHtml(PLANTILLA.encabezadoVencimiento)}</th></tr></thead>`,
-    `<tbody>${lista.map(filaHtml).join("")}</tbody>`,
-    "</table>",
-    `<p style="margin:0 0 12px">${escaparHtml(PLANTILLA.adjuntos)}</p>`,
-    `<p style="margin:0 0 12px;color:#71717a;font-size:12px">${escaparHtml(PLANTILLA.aviso)}</p>`,
-    `<p style="margin:0">${escaparHtml(PLANTILLA.despedida)}<br>${escaparHtml(PLANTILLA.firma)}</p>`,
-    `<p style="${ESTILO_NOTA}">${escaparHtml(PLANTILLA.nota)}</p>`,
-    "</div>",
-  ].join("");
+  return render(
+    h(CorreoComprobantesPendientes, { saludo, entradas: lista }),
+  );
 }
 
 /**
- * Cuerpo del correo en texto plano y HTML.
- *
- * El HTML usa estilos en línea porque los clientes de correo ignoran las hojas
- * de estilo externas.
+ * Cuerpo del correo en texto plano y HTML (renderizado con React Email).
  */
-export function cuerpoDelCorreo({ razonSocial, entradas = [] } = {}) {
+export async function cuerpoDelCorreo({ razonSocial, entradas = [] } = {}) {
   const saludo = saludoDe(razonSocial);
   const lista = Array.isArray(entradas) ? entradas : [];
 
   return {
     texto: textoDelCorreo(saludo, lista),
-    html: htmlDelCorreo(saludo, lista),
+    html: await htmlDelCorreo(saludo, lista),
   };
 }

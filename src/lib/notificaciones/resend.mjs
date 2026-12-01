@@ -63,13 +63,18 @@ export async function enviarEmail(
 
   if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
 
+  const payload = { from, to, subject, text, html, attachments };
+  if (idempotencyKey) {
+    payload.headers = { "X-Entity-Ref-ID": idempotencyKey };
+  }
+
   let respuesta;
 
   try {
     respuesta = await fetchImpl(ENDPOINT, {
       method: "POST",
       headers,
-      body: JSON.stringify({ from, to, subject, text, html, attachments }),
+      body: JSON.stringify(payload),
       signal: signal ?? AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (falla) {

@@ -144,6 +144,15 @@ test("si el proveedor acepta sin id, devuelve null en vez de inventar uno", asyn
   assert.deepEqual(resultado, { id: null });
 });
 
+test("incluye X-Entity-Ref-ID en el cuerpo para evitar que Gmail agrupe y recorte el correo", async () => {
+  const falso = fetchFalso(respuesta({ id: "re_123" }));
+
+  await enviarEmail(correo, { fetchImpl: falso.fetch });
+
+  const cuerpo = JSON.parse(falso.llamadas[0].opciones.body);
+  assert.equal(cuerpo.headers?.["X-Entity-Ref-ID"], "lote-7/4345/email");
+});
+
 test("sin API key falla antes de salir a la red", async () => {
   const falso = fetchFalso(respuesta({ id: "re_123" }));
 

@@ -154,7 +154,7 @@ export async function notificarClientes(
       continue;
     }
 
-    const { texto, html } = cuerpoDelCorreo({
+    const { texto, html } = await cuerpoDelCorreo({
       razonSocial: resultado.razon_social,
       entradas: incluidas,
     });
