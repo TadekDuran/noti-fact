@@ -30,17 +30,26 @@ async function leerJson(respuesta) {
  * subida va en tandas: el usuario puede elegir los PDFs que quiera. Las tandas
  * son secuenciales a propósito, igual que el procesamiento del servidor.
  *
+ * Con `almacenar: false` solo se extrae la identidad: no se escribe nada en
+ * Storage. El flujo real hace primero esa pasada sobre todos los PDFs, y
+ * después una segunda pasada de subida únicamente con los que el lote pidió en
+ * `pdfsRequeridos`.
+ *
  * Un PDF que no se pudo identificar vuelve con `identificado: false`; el lote
  * lo reporta como faltante, no aborta. Solo una falla de infraestructura (sin
  * resultado por archivo) corta la subida, porque ahí no hay nada que reportar.
  *
  * @param {Array<File>} pdfs
- * @param {{ onTanda?: (avance: { procesados: number, total: number }) => void }} [opciones]
+ * @param {{
+ *   onTanda?: (avance: { procesados: number, total: number }) => void,
+ *   almacenar?: boolean,
+ * }} [opciones]
  */
-export async function extraerPdfs(pdfs, { onTanda } = {}) {
+export async function extraerPdfs(pdfs, { onTanda, almacenar = true } = {}) {
   const tandas = partirEnTandas(pdfs, MAX_PDFS_POR_TANDA);
   const identidades = [];
   let procesados = 0;
+  const url = almacenar ? '/api/extract' : '/api/extract?identificar=1';
 
   for (const tanda of tandas) {
     onTanda?.({ procesados, total: pdfs.length });
@@ -50,7 +59,7 @@ export async function extraerPdfs(pdfs, { onTanda } = {}) {
       formulario.append('file', pdf, pdf.name);
     }
 
-    const respuesta = await fetch('/api/extract', {
+    const respuesta = await fetch(url, {
       method: 'POST',
       body: formulario,
     });
@@ -73,17 +82,26 @@ export async function extraerPdfs(pdfs, { onTanda } = {}) {
   return identidades;
 }
 
-/** Cruza la planilla con los PDFs ya identificados y devuelve el lote armado. */
-export async function procesarLote({ planilla, archivos = [] }) {
+/**
+ * Cruza la planilla con los PDFs ya identificados y devuelve el lote armado.
+ *
+ * Con `vistaPrevia: true` el servidor no persiste nada: devuelve el mismo lote
+ * con `pdfsRequeridos`, la lista de identidades que sí merecen un lugar en
+ * Storage. La segunda llamada, ya con los paths, registra el lote.
+ */
+export async function procesarLote({ planilla, archivos = [], vistaPrevia = false }) {
   const formulario = new FormData();
 
   formulario.append('file', planilla, planilla.name);
   formulario.append('archivos', JSON.stringify(archivos));
 
-  const respuesta = await fetch('/api/comprobantes/lote', {
-    method: 'POST',
-    body: formulario,
-  });
+  const respuesta = await fetch(
+    `/api/comprobantes/lote${vistaPrevia ? '?preview=1' : ''}`,
+    {
+      method: 'POST',
+      body: formulario,
+    },
+  );
   const cuerpo = await leerJson(respuesta);
 
   if (!respuesta.ok) {

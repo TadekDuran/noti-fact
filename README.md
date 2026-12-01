@@ -11,6 +11,12 @@ El flujo es deliberadamente simple:
    lo cruza con los contactos de `public.clientes`.
 4. Devuelve qué se puede notificar, qué PDF falta y qué cliente no tiene contacto.
 
+Solo las filas con estado `PEN` son el lote: los demás estados (`PAR`, `PAG`,
+etc.) no son deuda pendiente, se cuentan aparte y no generan paquete, entrada ni
+alta de cartera. Los PDFs se identifican primero sin escribir nada; el bucket
+`facturas_pdf` recibe únicamente los PDFs que quedan asociados a una entrada
+persistida. Un PDF que no cruza con el lote no se guarda.
+
 Cada corrida persiste una **foto de entradas** en `public.entradas` (una fila
 por comprobante y por lote) y su log en `public.lotes_carga`. El listado de
 entradas devuelve por defecto solo el último lote; los lotes anteriores quedan
@@ -56,6 +62,8 @@ adivine a la manera en-US.
 
 `public.entradas` guarda la foto de cada lote de carga:
 
+- Solo las filas `PEN` (deuda pendiente, con saldo y sin anulación) generan
+  entrada. Los otros estados no se persisten.
 - `lote_id` → `lotes_carga(id)`.
 - `nro_cliente`, `razon_social`, `fecha`, `codigo`, `numero`, `letra`,
   `fecha_vencimiento`.
@@ -131,16 +139,22 @@ Copiar `.env.example` a `.env.local` y completar:
 - `PATCH /api/entradas` — cambia el estado de una lista de entradas. Cuerpo
   `{ ids: number[], estado: "pendiente" | "notificado" }`; responde
   `{ actualizadas }`. No envía nada: el envío real es `POST /api/notificaciones`.
-- `POST /api/extract` — sube PDFs y devuelve su identidad.
+- `POST /api/extract` — extrae la identidad de los PDFs. Con `?identificar=1`
+  no escribe nada en Storage: devuelve `codigo` y `numero` sin subir el archivo
+  ni mandar a cuarentena. Es la primera pasada de la carga.
 - `POST /api/clientes/import` — importa la planilla de contactos a
   `public.clientes`. Acepta cualquier formato de la tabla de arriba y detecta la
   hoja por sus encabezados. Con `?preview=1` lee el archivo y cuenta
   `nuevos`, `actualizados` y `sinCambios` sin escribir nada: la vista lo usa para
   pedir confirmación antes de importar.
-- `POST /api/comprobantes/lote` — cruza la planilla de comprobantes con los PDFs
-  y los contactos, persiste la foto en `public.entradas` y el log en
+- `POST /api/comprobantes/lote` — solo con las filas `PEN` de la planilla: cruza
+  con los PDFs y los contactos, persiste la foto en `public.entradas` y el log en
   `public.lotes_carga` de forma atómica, y devuelve el lote con `loteId`. Acepta
-  cualquier formato y detecta la hoja por sus encabezados.
+  cualquier formato y detecta la hoja por sus encabezados. Con `?preview=1`
+  cruza y devuelve el lote —incluido `pdfsRequeridos`— sin crear clientes ni
+  registrar nada: es la pasada que decide qué PDFs se suben a Storage. Los
+  estados que no son `PEN` se cuentan en `resumen.omitidasNoPendientes` y no
+  forman parte de ninguna otra lista.
 - `POST /api/notificaciones` — envía de verdad. Cuerpo
   `{ lote_id, canal, clientes }` con `canal` en `email`, `telefono` o `ambos`.
   Manda un correo por cliente con los PDFs de sus comprobantes pendientes del

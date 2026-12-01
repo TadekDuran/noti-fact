@@ -3,6 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
 import {
+  fusionarRutasDeAlmacenamiento,
+  seleccionarPdfsParaAlmacenar,
+} from '@/lib/comprobantes/subida.mjs';
+import {
   extraerPdfs,
   listarEntradas,
   listarLotes,
@@ -147,14 +151,48 @@ export default function LotesModule() {
     setUploadProgress({ procesados: 0, total: pdfs.length });
 
     try {
-      const archivos = await extraerPdfs(pdfs, { onTanda: setUploadProgress });
+      // Pasada 1: identidad sin escribir en Storage. Nada entra al bucket
+      // todavía.
+      const archivos = await extraerPdfs(pdfs, {
+        onTanda: setUploadProgress,
+        almacenar: false,
+      });
 
       if (archivos.length > 0) {
         const mapeados = archivos.map(mapearPdfExtraido);
         setExtractedPdfs((previos) => [...mapeados, ...previos]);
       }
 
-      const resultado = await procesarLote({ planilla, archivos });
+      // Preview: el lote decide qué PDFs merecen un lugar en Storage. No
+      // persiste nada.
+      const preview = await procesarLote({
+        planilla,
+        archivos,
+        vistaPrevia: true,
+      });
+
+      // Pasada 2: se suben solo los PDFs que el lote va a asociar a una
+      // entrada. Los demás nunca llegan al bucket.
+      let archivosConRuta = archivos;
+      const paraAlmacenar = seleccionarPdfsParaAlmacenar(
+        pdfs,
+        archivos,
+        preview?.pdfsRequeridos ?? [],
+      );
+
+      if (paraAlmacenar.length > 0) {
+        setUploadProgress({ procesados: 0, total: paraAlmacenar.length });
+        const subidos = await extraerPdfs(paraAlmacenar, {
+          onTanda: setUploadProgress,
+          almacenar: true,
+        });
+        archivosConRuta = fusionarRutasDeAlmacenamiento(archivos, subidos);
+      }
+
+      const resultado = await procesarLote({
+        planilla,
+        archivos: archivosConRuta,
+      });
       const resumen = resultado?.resumen ?? {};
 
       setUploadOpen(false);

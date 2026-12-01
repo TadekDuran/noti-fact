@@ -20,8 +20,12 @@ import { armarLote } from "@/lib/comprobantes/lote.mjs";
  *               La hoja también se detecta por sus encabezados, nunca por nombre.
  *   archivos  → JSON con la respuesta de /api/extract (opcional)
  *
+ * `?preview=1` parsea y cruza sin escribir: no crea clientes ni registra el
+ * lote. El cliente lo usa para saber qué PDFs debe subir a Storage.
+ *
  * Persiste la foto de entradas del lote en `public.entradas` y el log de la
  * corrida en `public.lotes_carga`, de forma atómica con `registrar_lote`.
+ * Solo las filas `PEN` forman parte del lote; el resto se cuenta aparte.
  * Los contactos se leen de `public.clientes`.
  *
  * Además, el lote alimenta la cartera: los clientes de la planilla que no
@@ -36,6 +40,8 @@ function json(data, status = 200) {
 export async function POST(request) {
   const session = await getAdminSession();
   if (!session) return json({ error: "No autorizado" }, 401);
+
+  const vistaPrevia = new URL(request.url).searchParams.get("preview") === "1";
 
   let formData;
   try {
@@ -73,6 +79,21 @@ export async function POST(request) {
     const lote = armarLote({ validas, rechazadas, archivos, contactos });
     const nombreArchivo = archivo.name || "comprobantes.xlsx";
 
+    const base = {
+      archivo: nombreArchivo,
+      hoja: hojaLeida,
+      formato,
+      filaEncabezado,
+      hojasCandidatas,
+      filas: filas.length,
+    };
+
+    // Preview sin efectos: ni altas de cartera ni lote registrado. La UI lo usa
+    // para averiguar qué PDFs merecen un lugar en Storage antes de subirlos.
+    if (vistaPrevia) {
+      return json({ ...base, vistaPrevia: true, ...lote });
+    }
+
     // Primero la cartera: si el alta falla, no queda un lote registrado sin sus
     // clientes y el reintento vuelve a empezar limpio.
     const clientesNuevos = await crearClientesDeLote(lote.clientesNuevos);
@@ -90,12 +111,7 @@ export async function POST(request) {
     });
 
     return json({
-      archivo: nombreArchivo,
-      hoja: hojaLeida,
-      formato,
-      filaEncabezado,
-      hojasCandidatas,
-      filas: filas.length,
+      ...base,
       loteId,
       ...lote,
       // Lo efectivamente creado: si otro proceso insertó un cliente en el medio,

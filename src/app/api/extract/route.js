@@ -44,14 +44,19 @@ export async function POST(req) {
     reenviar.append("file", archivo, archivo.name);
   }
 
-  const upstream = await fetch(
-    `${SUPABASE_URL}/functions/v1/extract-invoice`,
-    {
-      method: "POST",
-      headers: { "x-internal-secret": INTERNAL_FUNCTION_SECRET },
-      body: reenviar,
-    },
-  );
+  // `?identificar=1` pide solo la identidad: la edge function no escribe en
+  // Storage. La subida real ocurre después, únicamente con los PDFs que el lote
+  // va a persistir.
+  const destino = new URL(`${SUPABASE_URL}/functions/v1/extract-invoice`);
+  if (new URL(req.url).searchParams.get("identificar") === "1") {
+    destino.searchParams.set("identificar", "1");
+  }
+
+  const upstream = await fetch(destino, {
+    method: "POST",
+    headers: { "x-internal-secret": INTERNAL_FUNCTION_SECRET },
+    body: reenviar,
+  });
 
   const cuerpo = await upstream.text();
   return new Response(cuerpo, {

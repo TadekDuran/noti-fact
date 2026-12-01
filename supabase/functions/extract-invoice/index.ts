@@ -148,6 +148,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const formData = await req.formData()
+    const identificar = new URL(req.url).searchParams.get('identificar') === '1'
 
     // Aceptamos `file` (nombre nativo de un <input multiple>) y `files` como alias.
     const archivos = [
@@ -164,7 +165,7 @@ Deno.serve(async (req: Request) => {
     // paralelizar muchos PDFs en un Edge Function provoca OOM.
     const data: ResultadoArchivo[] = []
     for (const archivo of archivos) {
-      data.push(await procesarArchivo(archivo, subidores))
+      data.push(await procesarArchivo(archivo, subidores, { almacenar: !identificar }))
     }
 
     const { cuerpo, status } = resumirLote(data)

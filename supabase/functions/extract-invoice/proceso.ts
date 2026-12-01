@@ -37,11 +37,21 @@ export type Subidores = {
   cuarentena: (uint8Array: Uint8Array<ArrayBuffer>, nombre: string) => Promise<string>
 }
 
+export type OpcionesProcesamiento = {
+  /**
+   * `false` extrae la identidad sin tocar Storage: no sube identificados ni
+   * manda a cuarentena. La subida real se hace después, solo con los PDFs que
+   * el lote va a persistir.
+   */
+  almacenar?: boolean
+}
+
 // Procesa UN archivo. Nunca lanza: cualquier fallo se reporta en su propio
 // campo `error` para que no tumbe el resto del lote.
 export async function procesarArchivo(
   file: File,
   subidores: Subidores,
+  { almacenar = true }: OpcionesProcesamiento = {},
 ): Promise<ResultadoArchivo> {
   const base: ResultadoArchivo = {
     original_filename: file.name,
@@ -74,8 +84,18 @@ export async function procesarArchivo(
     const analisis = analizarComprobante(pdfData.text, file.name)
 
     if (analisis.estado !== "identificado") {
-      // Sin identidad legible en el contenido: se aparta el documento para
-      // revisión en vez de perderlo o inventar un número.
+      // Sin identidad legible en el contenido: si se está almacenando, se
+      // aparta el documento para revisión en vez de perderlo o inventar un
+      // número. Sin almacenamiento, solo se reporta el motivo.
+      if (!almacenar) {
+        return {
+          ...base,
+          punto_venta: analisis.puntoVenta,
+          cliente: analisis.cliente,
+          motivo: analisis.motivo,
+        }
+      }
+
       const storagePath = await subidores.cuarentena(uint8Array, file.name)
 
       return {
@@ -89,6 +109,24 @@ export async function procesarArchivo(
 
     // PASO 4: path determinista
     const identidad = analisis.identidad
+
+    // Sin almacenamiento la identidad es toda la salida: el lote decide después
+    // si este archivo merece un lugar en el bucket.
+    if (!almacenar) {
+      return {
+        ...base,
+        codigo: identidad.codigo,
+        numero: identidad.numero,
+        identidad: `${identidad.codigo} ${identidad.numero}`,
+        punto_venta: analisis.puntoVenta,
+        nro_factura: String(identidad.numero),
+        cliente: analisis.cliente,
+        identificado: true,
+        motivo: analisis.motivo,
+        error: null,
+      }
+    }
+
     const path = `${identidad.codigo}/${identidad.numero}.pdf`
 
     // Dos PDFs distintos con la misma identidad pisarían el mismo objeto. El
