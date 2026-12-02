@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   combinarPendientes,
@@ -13,8 +13,6 @@ import {
   actualizarCliente,
   borrarCliente,
   importarClientes,
-  listarClientes,
-  listarResumenEntradas,
   notificarClientes,
   previsualizarImportacion,
 } from '@/components/panel/carga-api';
@@ -50,15 +48,7 @@ function aClientes(filas, porCliente) {
  */
 export default function ClientesModule() {
   const router = useRouter();
-  const { refreshBadges } = usePanel();
-
-  const [clients, setClients] = useState([]);
-  const [clientsTotal, setClientsTotal] = useState(0);
-  const [clientsStatus, setClientsStatus] = useState('loading');
-  const [clientsError, setClientsError] = useState(null);
-  const [entradasResumen, setEntradasResumen] = useState(
-    RESUMEN_ENTRADAS_VACIO,
-  );
+  const { clientes: datosClientes, cargarClientes } = usePanel();
 
   const [importandoCartera, setImportandoCartera] = useState(false);
   const [previsualizandoCartera, setPrevisualizandoCartera] = useState(false);
@@ -73,55 +63,23 @@ export default function ClientesModule() {
 
   const [toast, setToast] = useState(null);
 
-  const cargarClientes = useCallback(async () => {
-    try {
-      const [directorio, resumen] = await Promise.all([
-        listarClientes({ limit: 200 }),
-        listarResumenEntradas(),
-      ]);
-
-      setClientsTotal(directorio.total);
-      setEntradasResumen(resumen);
-      setClients(aClientes(directorio.clientes, resumen.porCliente));
-      setClientsError(null);
-      setClientsStatus('ready');
-    } catch (falla) {
-      setClientsError(falla?.message ?? 'No se pudieron cargar los clientes.');
-      setClientsStatus('error');
-    }
-  }, []);
+  // El directorio vive en el contexto del panel: volver a esta pestaña no lo
+  // vuelve a pedir. Acá solo se traduce a la forma que renderiza la vista.
+  const clients = useMemo(
+    () =>
+      aClientes(
+        datosClientes.filas,
+        (datosClientes.resumen ?? RESUMEN_ENTRADAS_VACIO).porCliente,
+      ),
+    [datosClientes.filas, datosClientes.resumen],
+  );
 
   useEffect(() => {
-    let vigente = true;
-
-    Promise.all([listarClientes({ limit: 200 }), listarResumenEntradas()])
-      .then(([directorio, resumen]) => {
-        if (!vigente) return;
-
-        setClientsTotal(directorio.total);
-        setEntradasResumen(resumen);
-        setClients(aClientes(directorio.clientes, resumen.porCliente));
-        setClientsError(null);
-        setClientsStatus('ready');
-      })
-      .catch((falla) => {
-        if (!vigente) return;
-
-        setClientsError(
-          falla?.message ?? 'No se pudieron cargar los clientes.',
-        );
-        setClientsStatus('error');
-      });
-
-    return () => {
-      vigente = false;
-    };
-  }, []);
+    cargarClientes();
+  }, [cargarClientes]);
 
   function reintentarClientes() {
-    setClientsStatus('loading');
-    setClientsError(null);
-    cargarClientes();
+    cargarClientes({ forzar: true });
   }
 
   useEffect(() => {
@@ -140,7 +98,7 @@ export default function ClientesModule() {
    */
   async function handleGuardarCliente(nroCliente, cambios) {
     const cliente = await actualizarCliente(nroCliente, cambios);
-    await cargarClientes();
+    await cargarClientes({ forzar: true });
     showToast(`Cliente #${nroCliente} actualizado.`);
     return cliente;
   }
@@ -151,8 +109,7 @@ export default function ClientesModule() {
    */
   async function handleEliminarCliente(nroCliente) {
     await borrarCliente(nroCliente);
-    await cargarClientes();
-    refreshBadges();
+    await cargarClientes({ forzar: true });
     showToast(`Cliente #${nroCliente} eliminado.`, 'neutral');
   }
 
@@ -168,8 +125,7 @@ export default function ClientesModule() {
       clientes: clients.map((cliente) => cliente.nroCliente),
     });
 
-    await cargarClientes();
-    refreshBadges();
+    await cargarClientes({ forzar: true });
 
     const { tono, mensaje } = describirResultado(resultado);
     showToast(mensaje, tono);
@@ -222,9 +178,8 @@ export default function ClientesModule() {
 
     try {
       const resultado = await importarClientes(importPreview.archivo);
-      await cargarClientes();
-      refreshBadges();
-      setImportPreview(null);
+      await cargarClientes({ forzar: true });
+        setImportPreview(null);
       const { mensaje, tono } = mensajeImportacion(resultado);
       showToast(mensaje, tono);
     } catch (falla) {
@@ -239,10 +194,10 @@ export default function ClientesModule() {
     <>
       <ClientesView
         clients={clients}
-        total={clientsTotal}
-        resumenEntradas={entradasResumen}
-        status={clientsStatus}
-        error={clientsError}
+        total={datosClientes.total}
+        resumenEntradas={datosClientes.resumen ?? RESUMEN_ENTRADAS_VACIO}
+        status={datosClientes.status}
+        error={datosClientes.error}
         importing={importandoCartera || previsualizandoCartera}
         importingLabel={
           previsualizandoCartera ? 'Leyendo planilla…' : 'Importando…'

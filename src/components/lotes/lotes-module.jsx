@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { mapearLogLote, mapearPdfExtraido } from '@/lib/lotes/vista.mjs';
 import {
   fusionarRutasDeAlmacenamiento,
@@ -9,7 +9,6 @@ import {
 import {
   extraerPdfs,
   listarEntradas,
-  listarLotes,
   procesarLote,
 } from '@/components/panel/carga-api';
 import LoteDetalle from '@/components/lotes/lote-detalle';
@@ -47,12 +46,13 @@ function aLotes(logs) {
  * navegar a Clientes y volver no los borre.
  */
 export default function LotesModule() {
-  const { extractedPdfs, setExtractedPdfs, refreshBadges } = usePanel();
-
-  const [batches, setBatches] = useState([]);
-  const [batchesTotal, setBatchesTotal] = useState(0);
-  const [batchesStatus, setBatchesStatus] = useState('loading');
-  const [batchesError, setBatchesError] = useState(null);
+  const {
+    extractedPdfs,
+    setExtractedPdfs,
+    lotes: datosLotes,
+    cargarLotes,
+    marcarObsoleto,
+  } = usePanel();
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -62,47 +62,16 @@ export default function LotesModule() {
 
   const [toast, setToast] = useState(null);
 
-  const cargarLotes = useCallback(async () => {
-    try {
-      const { total, logs } = await listarLotes({ limit: 200 });
-      setBatchesTotal(total);
-      setBatches(aLotes(logs));
-      setBatchesError(null);
-      setBatchesStatus('ready');
-    } catch (falla) {
-      setBatchesError(falla?.message ?? 'No se pudieron cargar los lotes.');
-      setBatchesStatus('error');
-    }
-  }, []);
+  // El historial vive en el contexto del panel: cambiar de pestaña no lo
+  // vuelve a pedir. Acá solo se traduce a la forma que renderiza la vista.
+  const batches = useMemo(() => aLotes(datosLotes.logs), [datosLotes.logs]);
 
   useEffect(() => {
-    let vigente = true;
-
-    listarLotes({ limit: 200 })
-      .then(({ total, logs }) => {
-        if (!vigente) return;
-
-        setBatchesTotal(total);
-        setBatches(aLotes(logs));
-        setBatchesError(null);
-        setBatchesStatus('ready');
-      })
-      .catch((falla) => {
-        if (!vigente) return;
-
-        setBatchesError(falla?.message ?? 'No se pudieron cargar los lotes.');
-        setBatchesStatus('error');
-      });
-
-    return () => {
-      vigente = false;
-    };
-  }, []);
+    cargarLotes();
+  }, [cargarLotes]);
 
   function reintentarLotes() {
-    setBatchesStatus('loading');
-    setBatchesError(null);
-    cargarLotes();
+    cargarLotes({ forzar: true });
   }
 
   const abrirLote = useCallback(async (batch) => {
@@ -196,8 +165,9 @@ export default function LotesModule() {
       const resumen = resultado?.resumen ?? {};
 
       setUploadOpen(false);
-      await cargarLotes();
-      refreshBadges();
+      await cargarLotes({ forzar: true });
+      // Las entradas pendientes de Clientes cambiaron con este lote.
+      marcarObsoleto('clientes');
       showToast(
         `Lote procesado: ${resumen.comprobantes ?? 0} comprobantes, ${resumen.clientes ?? 0} clientes, ${resumen.notificables ?? 0} notificables.`,
       );
@@ -218,9 +188,9 @@ export default function LotesModule() {
     <>
       <LotesView
         batches={batches}
-        total={batchesTotal}
-        status={batchesStatus}
-        error={batchesError}
+        total={datosLotes.total}
+        status={datosLotes.status}
+        error={datosLotes.error}
         extractedPdfs={extractedPdfs}
         onRetry={reintentarLotes}
         onOpenUpload={() => setUploadOpen(true)}
