@@ -22,6 +22,10 @@ const ICONOS_CANAL = {
   telefono: Phone,
 };
 
+// Los botones del pie nunca deben partir su etiqueta ni encogerse: si no entran,
+// la fila de acciones los baja de línea.
+const CLASE_BOTON_PIE = 'shrink-0 whitespace-nowrap';
+
 /**
  * Canales que hoy mandan algo de verdad.
  *
@@ -114,38 +118,61 @@ export default function NotificarClientesDialog({
     }
   }
 
-  const footer = resultado ? (
-    <>
-      <span className="mr-auto text-[11px] text-zinc-500">
-        Los clientes omitidos siguen pendientes para la próxima carga.
-      </span>
-      <Button variant="primary" onClick={onClose}>
-        Cerrar
-      </Button>
-    </>
-  ) : (
-    <>
-      <span className="mr-auto text-[11px] text-zinc-500">
-        {sinLote
-          ? 'No hay un lote cargado: subí comprobantes primero.'
-          : canal === 'ambos'
-            ? 'Por ahora se envía solo el correo; WhatsApp llega más adelante.'
-            : 'Se manda un correo por cliente con sus PDFs adjuntos.'}
-      </span>
-      <Button variant="secondary" onClick={onClose} disabled={enviando}>
-        Cancelar
-      </Button>
-      <Button
-        variant="primary"
-        icon={Send}
-        onClick={handleConfirmar}
-        disabled={!puedeEnviar}
-      >
-        {enviando
-          ? 'Enviando…'
-          : `Enviar notificaciones (${resumen.alcanzables})`}
-      </Button>
-    </>
+  // Nota del pie: va debajo de las acciones, en su propia línea, para que los
+  // botones queden siempre alineados en una sola fila.
+  const notaPie = resultado
+    ? 'Los clientes omitidos siguen pendientes para la próxima carga.'
+    : sinLote
+      ? 'No hay un lote cargado: subí comprobantes primero.'
+      : canal === 'ambos'
+        ? 'Por ahora se envía solo el correo; WhatsApp llega más adelante.'
+        : 'Se manda un correo por cliente con sus PDFs adjuntos.';
+
+  const footer = (
+    <div className="flex w-full flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {resultado ? (
+          <Button
+            variant="primary"
+            className={CLASE_BOTON_PIE}
+            onClick={onClose}
+          >
+            Cerrar
+          </Button>
+        ) : (
+          <>
+            <Button
+              variant="dangerSoft"
+              className={CLASE_BOTON_PIE}
+              onClick={onClose}
+              disabled={enviando}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              icon={Send}
+              className={CLASE_BOTON_PIE}
+              onClick={handleConfirmar}
+              disabled={!puedeEnviar}
+            >
+              {enviando ? (
+                'Enviando…'
+              ) : (
+                <>
+                  <span>Enviar notificaciones</span>
+                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 px-1.5 font-mono text-[11px] font-semibold leading-none tabular-nums text-white dark:bg-zinc-900/10 dark:text-zinc-900">
+                    {resumen.alcanzables}
+                  </span>
+                  <span className="sr-only"> clientes</span>
+                </>
+              )}
+            </Button>
+          </>
+        )}
+      </div>
+      <p className="text-[11px] leading-snug text-zinc-500">{notaPie}</p>
+    </div>
   );
 
   return (
