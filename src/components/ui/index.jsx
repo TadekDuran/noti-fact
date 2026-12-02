@@ -23,6 +23,11 @@ const BUTTON_VARIANTS = {
     'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900',
   danger:
     'border border-zinc-200 text-red-600 hover:bg-red-50 dark:border-zinc-800 dark:text-red-400 dark:hover:bg-red-950/40',
+  // Variante de cancelación: rojo suave para que se lea como acción de salida
+  // sin competir con el botón primario. No reemplaza a `danger`, que marca la
+  // acción destructiva.
+  dangerSoft:
+    'border border-red-500/50 bg-red-500/15 text-red-700 hover:bg-red-500/25 dark:border-red-500/50 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25',
 };
 
 export function Button({
@@ -93,7 +98,7 @@ export function Dialog({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-60 flex items-center justify-center bg-zinc-950/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -125,7 +130,7 @@ export function Dialog({
         <div className="max-h-[75vh] overflow-y-auto p-5">{children}</div>
 
         {footer ? (
-          <div className="flex items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-zinc-200 bg-zinc-50 px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
             {footer}
           </div>
         ) : null}
