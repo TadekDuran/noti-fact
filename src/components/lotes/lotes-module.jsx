@@ -11,12 +11,12 @@ import {
   listarEntradas,
   listarLotes,
   procesarLote,
-} from './carga-api';
-import LoteDetalle from './lote-detalle';
-import LotesView from './lotes-view';
-import { usePanel } from './panel-context';
-import UploadDialog from './upload-dialog';
-import { Toast } from './ui';
+} from '@/components/panel/carga-api';
+import LoteDetalle from '@/components/lotes/lote-detalle';
+import LotesView from '@/components/lotes/lotes-view';
+import { usePanel } from '@/components/panel/panel-context';
+import UploadDialog from '@/components/lotes/upload-dialog';
+import { Toast } from '@/components/ui';
 
 const DATE_TIME_FORMAT = new Intl.DateTimeFormat('es-AR', {
   day: '2-digit',

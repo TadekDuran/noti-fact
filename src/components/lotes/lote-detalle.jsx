@@ -5,7 +5,7 @@ import {
   etiquetaComprobante,
   formatearFechaCorta,
 } from '@/lib/comprobantes/etiqueta.mjs';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '@/components/ui';
 
 function Estado({ children }) {
   return (

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { ChevronRight, LogOut } from 'lucide-react';
 import { cerrarSesion } from '@/app/actions';
-import { Button } from './ui';
+import { Button } from '@/components/ui';
 
 /**
  * Barra superior con las migas de pan de la ruta actual.
@@ -61,7 +61,7 @@ export default function Topbar({ crumbs = [], user }) {
       <div className="flex items-center gap-3">
         <div className="hidden text-right sm:block">
           <p className="text-[11px] leading-tight text-zinc-500">Sesión</p>
-          <p className="max-w-[220px] truncate text-xs font-medium text-zinc-900 dark:text-zinc-50">
+          <p className="max-w-55 truncate text-xs font-medium text-zinc-900 dark:text-zinc-50">
             {user.email}
           </p>
         </div>

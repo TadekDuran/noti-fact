@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { cambiosDeCliente } from '@/lib/clientes/formulario.mjs';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '@/components/ui';
 
 const CAMPO =
   'w-full rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-[13px] text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-400 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50 dark:focus:border-zinc-600';

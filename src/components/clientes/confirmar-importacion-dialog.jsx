@@ -2,7 +2,7 @@
 
 import { FileSpreadsheet, UploadCloud } from 'lucide-react';
 import { mensajeConfirmacionImportacion } from '@/lib/clientes/importacion.mjs';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '@/components/ui';
 
 function Metrica({ label, value, tone }) {
   return (

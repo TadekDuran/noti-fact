@@ -1,4 +1,4 @@
-import ClientesModule from '@/components/dashboard/clientes-module';
+import ClientesModule from '@/components/clientes/clientes-module';
 
 export const metadata = {
   title: 'Clientes',

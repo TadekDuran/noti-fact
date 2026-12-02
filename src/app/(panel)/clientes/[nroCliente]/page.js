@@ -5,7 +5,7 @@ import { mapearEntrada } from '@/lib/entradas/vista.mjs';
 import { pendientesDelCliente } from '@/lib/entradas/pendientes.mjs';
 import { listarEntradasDeCliente } from '@/lib/entradas/repositorio.mjs';
 import { requireAdmin } from '@/lib/require-admin';
-import ClienteDetalle from '@/components/dashboard/cliente-detalle';
+import ClienteDetalle from '@/components/clientes/cliente-detalle';
 
 export const metadata = {
   title: 'Cliente',

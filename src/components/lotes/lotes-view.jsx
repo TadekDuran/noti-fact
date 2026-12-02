@@ -7,7 +7,7 @@ import {
   FileText,
   UploadCloud,
 } from 'lucide-react';
-import { Button } from './ui';
+import { Button } from '@/components/ui';
 
 function Estado({ children }) {
   return (

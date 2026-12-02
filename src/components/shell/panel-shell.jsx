@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { UploadCloud, Users } from 'lucide-react';
 import { migasDePan, moduloActual } from '@/lib/ui/migas.mjs';
-import Sidebar from './sidebar';
-import Topbar from './topbar';
-import { PanelProvider, usePanel } from './panel-context';
+import Sidebar from '@/components/shell/sidebar';
+import Topbar from '@/components/shell/topbar';
+import { PanelProvider, usePanel } from '@/components/panel/panel-context';
 
 /**
  * Módulos del panel. El `href` es la ruta real: la navegación del sidebar usa

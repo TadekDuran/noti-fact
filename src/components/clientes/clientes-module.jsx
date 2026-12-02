@@ -17,11 +17,11 @@ import {
   listarResumenEntradas,
   notificarClientes,
   previsualizarImportacion,
-} from './carga-api';
-import ClientesView from './clientes-view';
-import ConfirmarImportacionDialog from './confirmar-importacion-dialog';
-import { usePanel } from './panel-context';
-import { Toast } from './ui';
+} from '@/components/panel/carga-api';
+import ClientesView from '@/components/clientes/clientes-view';
+import ConfirmarImportacionDialog from '@/components/clientes/confirmar-importacion-dialog';
+import { usePanel } from '@/components/panel/panel-context';
+import { Toast } from '@/components/ui';
 
 const RESUMEN_ENTRADAS_VACIO = {
   lote: null,

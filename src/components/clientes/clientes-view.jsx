@@ -28,10 +28,10 @@ import {
 } from '@/lib/clientes/vista.mjs';
 import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
 import { posicionMenu } from '@/lib/ui/menu.mjs';
-import EditarClienteDialog from './editar-cliente-dialog';
-import EliminarClienteDialog from './eliminar-cliente-dialog';
-import NotificarClientesDialog from './notificar-clientes-dialog';
-import { Button } from './ui';
+import EditarClienteDialog from '@/components/clientes/editar-cliente-dialog';
+import EliminarClienteDialog from '@/components/clientes/eliminar-cliente-dialog';
+import NotificarClientesDialog from '@/components/clientes/notificar-clientes-dialog';
+import { Button } from '@/components/ui';
 
 function SummaryMetric({
   label,

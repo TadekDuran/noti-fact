@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { requireAdmin } from '@/lib/require-admin';
-import PanelShell from '@/components/dashboard/panel-shell';
+import PanelShell from '@/components/shell/panel-shell';
 
 /**
  * Layout del panel autenticado. Envuelve a los módulos con el sidebar, la

@@ -14,7 +14,7 @@ import {
   resumirSeleccionNotificacion,
 } from '@/lib/clientes/vista.mjs';
 import { detalleDeResultado } from '@/lib/notificaciones/vista.mjs';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '@/components/ui';
 
 const ICONOS_CANAL = {
   ambos: Send,

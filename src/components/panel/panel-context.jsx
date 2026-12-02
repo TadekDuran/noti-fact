@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { listarClientes, listarLotes } from './carga-api';
+import { listarClientes, listarLotes } from '@/components/panel/carga-api';
 
 const PanelContext = createContext(null);
 

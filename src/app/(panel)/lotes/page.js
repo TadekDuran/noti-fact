@@ -1,4 +1,4 @@
-import LotesModule from '@/components/dashboard/lotes-module';
+import LotesModule from '@/components/lotes/lotes-module';
 
 export const metadata = {
   title: 'Lotes y comprobantes',

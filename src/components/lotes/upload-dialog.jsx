@@ -7,7 +7,7 @@ import {
   seleccionarPlanilla,
 } from '@/lib/comprobantes/archivos.mjs';
 import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
-import { Button, Dialog } from './ui';
+import { Button, Dialog } from '@/components/ui';
 
 function formatSize(bytes) {
   return `${Math.max(12, Math.round(bytes / 1024))} KB`;
