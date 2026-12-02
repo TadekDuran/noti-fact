@@ -27,11 +27,15 @@ const ICONOS_CANAL = {
  *
  * WhatsApp necesita una plantilla aprobada por Meta que todavía no existe. En
  * lugar de ofrecer un botón que va a fallar, la opción queda apagada y se
- * explica por qué. El servidor igual responde 409 si alguien la pide: la UI es
- * comodidad, no la frontera de seguridad.
+ * explica por qué. "Ambos canales" también queda apagado mientras la app
+ * trabaje solo con correo: ofrecerlo prometería WhatsApp. El servidor igual
+ * responde 409 si alguien los pide: la UI es comodidad, no la frontera de
+ * seguridad.
+ *
+ * Para reactivar "Ambos canales" basta con poner `ambos: true` acá.
  */
 const CANAL_HABILITADO = {
-  ambos: true,
+  ambos: false,
   email: true,
   telefono: false,
 };
@@ -62,7 +66,7 @@ export default function NotificarClientesDialog({
   onClose,
   onConfirm,
 }) {
-  const [canal, setCanal] = useState('ambos');
+  const [canal, setCanal] = useState('email');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
   const [resultado, setResultado] = useState(null);
