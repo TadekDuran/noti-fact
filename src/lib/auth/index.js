@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { isAllowedAdminEmail } from "@/lib/admin-whitelist";
+import { isAllowedAdminEmail } from "@/lib/auth/admin-whitelist";
 
 /**
  * Sesión en JWT (cookie HttpOnly, cifrada con AUTH_SECRET).

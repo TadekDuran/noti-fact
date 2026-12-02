@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { signIn } from '@/auth';
+import { signIn } from '@/lib/auth';
 
 export const metadata = {
   title: "Ingresar | Auto-Fact",

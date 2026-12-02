@@ -1,4 +1,4 @@
-import { getAdminSession } from "@/lib/require-admin";
+import { getAdminSession } from "@/lib/auth/require-admin";
 import { listarContactos } from "@/lib/clientes/repositorio.mjs";
 import { normalizarLote } from "@/lib/entradas/consulta.mjs";
 import {

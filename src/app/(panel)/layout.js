@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { requireAdmin } from '@/lib/require-admin';
+import { requireAdmin } from '@/lib/auth/require-admin';
 import PanelShell from '@/components/shell/panel-shell';
 
 /**

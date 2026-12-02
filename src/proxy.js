@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { auth } from "@/lib/auth";
 
 /**
  * Proxy (lo que en Next < 16 se llamaba middleware).

@@ -1,4 +1,4 @@
-import { getAdminSession } from "@/lib/require-admin";
+import { getAdminSession } from "@/lib/auth/require-admin";
 import { normalizarCambios } from "@/lib/clientes/edicion.mjs";
 import {
   actualizarCliente,

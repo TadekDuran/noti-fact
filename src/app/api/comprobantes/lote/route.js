@@ -1,4 +1,4 @@
-import { getAdminSession } from "@/lib/require-admin";
+import { getAdminSession } from "@/lib/auth/require-admin";
 import {
   crearClientesDeLote,
   listarContactos,

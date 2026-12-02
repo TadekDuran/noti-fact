@@ -1,4 +1,4 @@
-import { getAdminSession } from "@/lib/require-admin";
+import { getAdminSession } from "@/lib/auth/require-admin";
 import { obtenerEntrada } from "@/lib/entradas/repositorio.mjs";
 import { descargarPdf } from "@/lib/storage/objeto.mjs";
 import { nombreArchivoPdf, rutaValida } from "@/lib/storage/rutas.mjs";
