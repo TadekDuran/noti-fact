@@ -88,20 +88,6 @@ export default function Sidebar({
           );
         })}
       </nav>
-
-      {!collapsed ? (
-        <div className="mt-auto hidden p-3 md:block">
-          <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-[11px] dark:border-zinc-800 dark:bg-zinc-900/60">
-            <p className="font-semibold text-zinc-900 dark:text-zinc-50">
-              Datos de demostración
-            </p>
-            <p className="mt-1 leading-relaxed text-zinc-500">
-              Todavía no está conectado a la API. Los registros se reinician al
-              recargar.
-            </p>
-          </div>
-        </div>
-      ) : null}
     </aside>
   );
 }
