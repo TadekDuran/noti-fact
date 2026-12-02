@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { signIn } from '@/lib/auth';
 
 export const metadata = {
@@ -51,7 +52,9 @@ async function MensajeDeError({ searchParams }) {
   return (
     <p
       role="alert"
-      className="w-full rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+      // Fondo blanco para despegarse del cuadro rojo que lo contiene: así el
+      // error se lee como capa aparte y no se pierde en el tinte.
+      className="w-full rounded-lg border border-red-400 bg-white px-4 py-3 text-sm font-medium text-red-700 dark:border-red-500/60 dark:bg-red-950 dark:text-red-200"
     >
       {MENSAJES_DE_ERROR[codigo] ??
         "No se pudo iniciar sesión. Intentá de nuevo."}
@@ -62,8 +65,8 @@ async function MensajeDeError({ searchParams }) {
 export default function LoginPage({ searchParams }) {
   return (
     <main className="flex flex-1 items-center justify-center bg-zinc-50 px-6 py-16 dark:bg-black">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-3 text-center">
+      <div className="flex w-full max-w-sm flex-col rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-col items-center gap-3 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-sm font-bold text-white dark:bg-zinc-50 dark:text-zinc-900">
             NF
           </div>
@@ -77,8 +80,12 @@ export default function LoginPage({ searchParams }) {
           </div>
         </div>
 
-        <div className="flex flex-col gap-5 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <div className="mt-6 flex flex-col gap-5 rounded-xl border border-red-300 bg-red-50 p-5 dark:border-red-500/40 dark:bg-red-500/10">
+          <p className="flex items-start gap-2 text-sm text-red-800 dark:text-red-300">
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
             Acceso restringido. Iniciá sesión con una cuenta autorizada.
           </p>
 
