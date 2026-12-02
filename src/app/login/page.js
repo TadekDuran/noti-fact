@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { signIn } from '@/lib/auth';
 
 export const metadata = {
-  title: "Ingresar | Auto-Fact",
+  title: "Ingresar | Noti Fact",
 };
 
 // Mensajes por código de error de Auth.js. Cualquier código desconocido cae
@@ -65,11 +65,11 @@ export default function LoginPage({ searchParams }) {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-sm font-bold text-white dark:bg-zinc-50 dark:text-zinc-900">
-            AF
+            NF
           </div>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-              Auto-Fact
+              Noti Fact
             </h1>
             <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
               Notificá a tus clientes los comprobantes pendientes.

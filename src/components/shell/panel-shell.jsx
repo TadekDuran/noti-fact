@@ -70,7 +70,7 @@ function Shell({ user, children }) {
             />
             <span>Sistema operativo</span>
           </div>
-          <div className="font-mono">Auto-Fact · {user.role}</div>
+          <div className="font-mono">Noti Fact · {user.role}</div>
         </footer>
       </div>
     </div>

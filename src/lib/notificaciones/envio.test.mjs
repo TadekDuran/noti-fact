@@ -70,7 +70,7 @@ function cliente(overrides = {}) {
   };
 }
 
-const correo = { apiKey: "re_test", from: "Auto-Fact <no-reply@tudominio.com>" };
+const correo = { apiKey: "re_test", from: "Noti Fact <no-reply@tudominio.com>" };
 
 function ejecutar(clientes, falso, extra = {}) {
   return notificarClientes(clientes, {

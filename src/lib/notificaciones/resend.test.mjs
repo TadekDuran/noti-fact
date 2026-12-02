@@ -27,7 +27,7 @@ function fetchFalso(resultado) {
 
 const correo = {
   apiKey: "re_test",
-  from: "Auto-Fact <notificaciones@tudominio.com>",
+  from: "Noti Fact <notificaciones@tudominio.com>",
   to: ["cliente@empresa.com"],
   subject: "Comprobante pendiente de pago",
   text: "Hola",

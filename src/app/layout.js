@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 
 export const metadata = {
   title: {
-    default: "Auto-Fact",
-    template: "%s | Auto-Fact",
+    default: "Noti Fact",
+    template: "%s | Noti Fact",
   },
   description:
     "Notificá a los clientes los comprobantes pendientes.",

@@ -19,11 +19,11 @@ export default function Sidebar({
         {!collapsed ? (
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-zinc-900 text-[11px] font-bold text-white dark:bg-zinc-50 dark:text-zinc-900">
-              AF
+              NF
             </div>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold leading-tight text-zinc-900 dark:text-zinc-50">
-                Auto-Fact
+                Noti Fact
               </p>
               <p className="truncate text-[10px] text-zinc-500">
                 Gestión de comprobantes
