@@ -17,7 +17,7 @@
  *   - Los correos inválidos y los teléfonos ilegibles se reportan como advertencia.
  */
 
-import { elegirHoja, leerFilas, leerLibro, texto } from "../excel.mjs";
+import { elegirHoja, leerFilas, leerLibro, normalizarEncabezado, texto } from "../excel.mjs";
 
 const ALIAS = {
   nro_cliente: [
@@ -89,6 +89,68 @@ export function normalizarEmails(valores) {
   return emails;
 }
 
+/**
+ * Separa una celda de correos. Acepta un correo por celda y varios separados
+ * por coma, punto y coma o salto de línea, que es el mismo criterio que usa la
+ * edición manual del cliente.
+ */
+export function separarEmails(valor) {
+  if (valor === null || valor === undefined) return [];
+
+  return String(valor)
+    .split(/[,;\n]+/)
+    .map((parte) => parte.trim())
+    .filter(Boolean);
+}
+
+const NOMBRES_EMAIL = new Set([
+  "mail",
+  "mails",
+  "email",
+  "emails",
+  "correo",
+  "correos",
+]);
+
+/**
+ * Número de orden de una columna de correo, o `null` si no lo es.
+ *
+ * Acepta `Email`, `Email 1`, `Email 2`… `Email n` y sus variantes `Mail`,
+ * `Mails` y `Correo(s)`. También reconoce el encabezado del export propio,
+ * `Correos electrónicos`, para que la cartera exportada se pueda reimportar.
+ */
+export function ordenDeColumnaEmail(encabezado) {
+  const normalizado = normalizarEncabezado(encabezado);
+  if (!normalizado) return null;
+
+  if (
+    normalizado === "correo electronico" ||
+    normalizado === "correos electronicos"
+  ) {
+    return 1;
+  }
+
+  const coincidencia = /^([a-z]+)(?:\s+(\d+))?$/.exec(normalizado);
+  if (!coincidencia || !NOMBRES_EMAIL.has(coincidencia[1])) return null;
+
+  return coincidencia[2] ? Number(coincidencia[2]) : 1;
+}
+
+/**
+ * Columnas de correo del encabezado, ordenadas por el número del título y,
+ * a igual número, por su posición en la hoja. Devuelve los índices de columna.
+ */
+function columnasEmail(hoja, filaEncabezado) {
+  const fila = hoja?.filas?.[filaEncabezado - 1];
+  if (!Array.isArray(fila)) return [];
+
+  return fila
+    .map((valor, indice) => ({ indice, orden: ordenDeColumnaEmail(valor) }))
+    .filter((columna) => columna.orden !== null)
+    .sort((a, b) => a.orden - b.orden || a.indice - b.indice)
+    .map((columna) => columna.indice);
+}
+
 /** Lista de teléfonos normalizada: solo dígitos, sin vacíos y sin repetidos. */
 export function normalizarTelefonos(valores) {
   const vistos = new Set();
@@ -129,11 +191,15 @@ export function actualizarLista(previas = [], nuevas = []) {
  * reemplazan; lo que el archivo no trae se conserva (ver `actualizarLista`).
  */
 export function combinarContacto(previo = null, contacto = {}) {
+  const emailsDelArchivo = Array.isArray(contacto.emails)
+    ? contacto.emails
+    : [contacto.email, contacto.email_2];
+
   return {
     razon_social: contacto.razon_social ?? previo?.razon_social ?? null,
     emails: actualizarLista(
       previo?.emails ?? [],
-      normalizarEmails([contacto.email, contacto.email_2]),
+      normalizarEmails(emailsDelArchivo),
     ),
     telefonos: actualizarLista(
       previo?.telefonos ?? [],
@@ -226,6 +292,15 @@ export async function leerContactos(buffer) {
   });
 
   const columnas = completarColumnas(elegida.columnas, elegida.ancho);
+  const indicesEmail = columnasEmail(elegida.hoja, elegida.fila);
+
+  // Las columnas de correo se detectan escaneando el encabezado: así entran
+  // tanto `Email 1..n` como una única columna con varios correos separados.
+  delete columnas.email;
+  delete columnas.email_2;
+  indicesEmail.forEach((indice, posicion) => {
+    columnas[posicion === 0 ? "email" : `email_${posicion + 1}`] = indice;
+  });
   const candidatas = [];
   const rechazados = [];
   const advertencias = [];
@@ -271,31 +346,29 @@ export async function leerContactos(buffer) {
       });
     }
 
-    const emailCrudo = valor("email");
-    const email = normalizarEmail(emailCrudo);
-    if (texto(emailCrudo) && !email) {
-      advertencias.push({
-        fila: numeroFila,
-        nro_cliente: nroCliente,
-        campo: "email",
-        valor: texto(emailCrudo),
-        motivo: "email_invalido",
-      });
-    }
+    const emails = [];
+    indicesEmail.forEach((_, posicion) => {
+      const campo = posicion === 0 ? "email" : `email_${posicion + 1}`;
 
-    const email2Crudo = valor("email_2");
-    const email2 = normalizarEmail(email2Crudo);
-    if (texto(email2Crudo) && !email2) {
-      advertencias.push({
-        fila: numeroFila,
-        nro_cliente: nroCliente,
-        campo: "email_2",
-        valor: texto(email2Crudo),
-        motivo: "email_invalido",
-      });
-    }
+      for (const parte of separarEmails(fila[campo])) {
+        const email = normalizarEmail(parte);
+        if (email) {
+          emails.push(email);
+          continue;
+        }
 
-    if (!razonSocial && !telefono && !email && !email2) {
+        advertencias.push({
+          fila: numeroFila,
+          nro_cliente: nroCliente,
+          campo,
+          valor: parte,
+          motivo: "email_invalido",
+        });
+      }
+    });
+    const emailsNormalizados = normalizarEmails(emails);
+
+    if (!razonSocial && !telefono && emailsNormalizados.length === 0) {
       rechazados.push({
         fila: numeroFila,
         motivo: "sin_datos",
@@ -308,8 +381,7 @@ export async function leerContactos(buffer) {
       nro_cliente: nroCliente,
       razon_social: razonSocial,
       telefono,
-      email,
-      email_2: email2,
+      emails: emailsNormalizados,
     });
   }
 

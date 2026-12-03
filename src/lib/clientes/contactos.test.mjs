@@ -89,24 +89,24 @@ test("lee contactos, ignora el relleno y usa la columna normalizada de teléfono
     nro_cliente: 52795,
     razon_social: "EL CHALERO S.A",
     telefono: "5492346654584",
-    email: "finanzas@rossiequipamientos.com.ar",
-    email_2: null,
+    emails: ["finanzas@rossiequipamientos.com.ar"],
   });
 
   assert.deepEqual(porCodigo.get(4345), {
     nro_cliente: 4345,
     razon_social: "OXIMETAL SACFEI",
     telefono: null,
-    email: "monica.romeo@oximetal.com.ar",
-    email_2: "contaduria@oximetal.com.ar",
+    emails: [
+      "monica.romeo@oximetal.com.ar",
+      "contaduria@oximetal.com.ar",
+    ],
   });
 
   assert.deepEqual(porCodigo.get(77777), {
     nro_cliente: 77777,
     razon_social: "SOLO NOMBRE",
     telefono: null,
-    email: null,
-    email_2: null,
+    emails: [],
   });
 
   // El teléfono sale de la columna normalizada (D) cuando existe.
@@ -227,7 +227,107 @@ test("lee contactos de un CSV usando la columna formateada de teléfono", async 
 
   assert.equal(resultado.formato, "csv");
   assert.equal(porCodigo.get(52795).telefono, "5492346654584");
-  assert.equal(porCodigo.get(4345).email, null, "el CSV no trae la columna normalizada");
+  assert.deepEqual(
+    porCodigo.get(4345).emails,
+    [],
+    "el CSV no trae la columna normalizada",
+  );
+});
+
+test("una columna de correo acepta varios emails separados por coma", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "Email 1"],
+    [1, "AGUA Y TECNOLOGIA S.A.", "a@agua.com, b@agua.com; c@agua.com"],
+  ]);
+
+  assert.deepEqual(contacto.emails, [
+    "a@agua.com",
+    "b@agua.com",
+    "c@agua.com",
+  ]);
+});
+
+test("lee n columnas Email 1..n en el orden del encabezado", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "Email 1", "Email 2", "Email 3", "Email 4"],
+    [
+      1,
+      "AGUA Y TECNOLOGIA S.A.",
+      "a@agua.com",
+      "b@agua.com",
+      "c@agua.com",
+      "d@agua.com",
+    ],
+  ]);
+
+  assert.deepEqual(contacto.emails, [
+    "a@agua.com",
+    "b@agua.com",
+    "c@agua.com",
+    "d@agua.com",
+  ]);
+});
+
+test("combina una columna con comas y varias columnas Email n", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "Email 1", "Email 2"],
+    [1, "AGUA Y TECNOLOGIA S.A.", "a@agua.com, b@agua.com", "c@agua.com, a@agua.com"],
+  ]);
+
+  assert.deepEqual(contacto.emails, [
+    "a@agua.com",
+    "b@agua.com",
+    "c@agua.com",
+  ]);
+});
+
+test("un email inválido dentro de la lista no descarta los válidos", async () => {
+  const libro = utils.book_new();
+  utils.book_append_sheet(
+    libro,
+    utils.aoa_to_sheet([
+      ["nro cliente", "nombre", "Email 1"],
+      [1, "AGUA Y TECNOLOGIA S.A.", "a@agua.com, no-es-mail, b@agua.com"],
+    ]),
+    "Contactos",
+  );
+
+  const resultado = await leerContactos(
+    write(libro, { type: "buffer", bookType: "xlsx" }),
+  );
+
+  assert.deepEqual(resultado.contactos[0].emails, ["a@agua.com", "b@agua.com"]);
+  assert.deepEqual(
+    resultado.advertencias.map((a) => [a.campo, a.valor, a.motivo]),
+    [["email", "no-es-mail", "email_invalido"]],
+  );
+});
+
+test("reimporta la columna Correos electrónicos del export propio", async () => {
+  const contacto = await leerContactoUnico([
+    ["Código cliente", "Razón social", "Correos electrónicos", "Teléfonos"],
+    [4345, "OXIMETAL SACFEI", "a@oximetal.com, b@oximetal.com", "5491162500623"],
+  ]);
+
+  assert.deepEqual(contacto.emails, [
+    "a@oximetal.com",
+    "b@oximetal.com",
+  ]);
+});
+
+test("combinarContacto conserva más de dos correos del archivo", async () => {
+  const contacto = await leerContactoUnico([
+    ["nro cliente", "nombre", "Email 1"],
+    [1, "AGUA Y TECNOLOGIA S.A.", "a@agua.com, b@agua.com, c@agua.com"],
+  ]);
+
+  const combinado = combinarContacto(PREVIO_AGUA, contacto);
+
+  assert.deepEqual(combinado.emails, [
+    "a@agua.com",
+    "b@agua.com",
+    "c@agua.com",
+  ]);
 });
 
 // --- Import de cartera: la planilla reemplaza, no acumula -------------------
