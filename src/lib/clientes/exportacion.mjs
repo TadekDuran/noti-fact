@@ -44,8 +44,8 @@ function razonSocial(cliente) {
 
 /**
  * Matriz de filas para la hoja de cálculo: encabezado + un cliente por fila.
- * Los correos y teléfonos se unen con `; ` para que un cliente con varios
- * contactos ocupe una sola fila y siga siendo legible en Excel.
+ * Todos los correos van en la columna `Correos electrónicos`, separados por
+ * coma, que es el formato que el importador reconoce para varios contactos.
  */
 export function filasExportacion(clientes = []) {
   const filas = [COLUMNAS_EXPORTACION];
@@ -54,7 +54,7 @@ export function filasExportacion(clientes = []) {
     filas.push([
       codigo(cliente),
       razonSocial(cliente),
-      limpiarLista(cliente?.emails).join("; "),
+      limpiarLista(cliente?.emails).join(", "),
       limpiarLista(cliente?.telefonos).join("; "),
     ]);
   }

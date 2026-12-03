@@ -28,7 +28,7 @@ test("la exportación arma encabezado, código, razón social y medios de contac
     [
       4345,
       "OXIMETAL SACFEI",
-      "contaduria@oximetal.com.ar; monica.romeo@oximetal.com.ar",
+      "contaduria@oximetal.com.ar, monica.romeo@oximetal.com.ar",
       "5491162500623",
     ],
   ]);
@@ -68,7 +68,7 @@ test("el libro xlsx se puede leer de vuelta con las filas exportadas", () => {
     [
       4345,
       "OXIMETAL SACFEI",
-      "contaduria@oximetal.com.ar; monica.romeo@oximetal.com.ar",
+      "contaduria@oximetal.com.ar, monica.romeo@oximetal.com.ar",
       "5491162500623",
     ],
   ]);
