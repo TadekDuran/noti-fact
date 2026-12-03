@@ -51,6 +51,64 @@ export function codigoConocido(codigo) {
   return typeof codigo === "string" && CODIGOS.has(codigo.trim());
 }
 
+function normalizarDescripcion(valor) {
+  if (valor === null || valor === undefined) return "";
+
+  return String(valor)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Código de comprobante a partir de la descripción del export crudo del ERP.
+ *
+ * El sistema del cliente exporta una columna `Comprobante` con textos como
+ * "Factura A Electronica", "N.C. B Electronica", "Anticipo Int." o "Factura
+ * Int.", mientras que el sistema interno usa los códigos `FEA`, `CEB`, `ANN`…
+ * Acepta también un código ya normalizado (`FEA`) para que el mismo parser
+ * sirva a los dos formatos.
+ *
+ * Devuelve `null` si la descripción no se reconoce: no se adivina.
+ */
+export function codigoDesdeDescripcion(valor) {
+  const crudo = String(valor ?? "").trim().toUpperCase();
+  if (codigoConocido(crudo)) return crudo;
+
+  const descripcion = normalizarDescripcion(valor);
+  if (!descripcion) return null;
+
+  const esAnticipo = /\banticipo\b/.test(descripcion);
+  const esNota = /\bn\s*c\b|\bnota de credito\b/.test(descripcion);
+  const esFactura = /\bfactura\b/.test(descripcion);
+  const esInterna = /\bint\b|\binterna\b|\binterior\b/.test(descripcion);
+  const letra = /\ba\b/.test(descripcion)
+    ? "A"
+    : /\bb\b/.test(descripcion)
+      ? "B"
+      : null;
+
+  if (esAnticipo) return esInterna ? "ANN" : "ANT";
+
+  if (esNota) {
+    if (esInterna) return "CNN";
+    if (letra === "A") return "CEA";
+    if (letra === "B") return "CEB";
+    return null;
+  }
+
+  if (esFactura) {
+    if (esInterna) return "FCN";
+    if (letra === "A") return "FEA";
+    if (letra === "B") return "FEB";
+    return null;
+  }
+
+  return null;
+}
+
 /** Las notas de crédito son los códigos que empiezan con C. */
 export function esNotaCredito(codigo) {
   return typeof codigo === "string" && /^C[A-Z]{2}$/.test(codigo.trim());

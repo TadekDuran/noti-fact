@@ -217,3 +217,46 @@ test("sin ninguna hoja válida, falla con detalle y status 422", async () => {
     },
   );
 });
+
+test("lee el export crudo del ERP con Comprobante, Esta. y Venci.", async () => {
+  // Misma forma que "example_excel/pendientes prueba.xlsx": título, rango,
+  // encabezado en la fila 9, renglón de moneda debajo y total al pie.
+  const filas = [
+    ["MATERIALES SANITARIOS S.A.", null, null, null, null, null, null, null, null, "Fecha :", 46346, null],
+    [],
+    [],
+    [null, null, "Listado de Comprobantes Emitidos"],
+    [],
+    ["Rango de Fechas :", null, "15/11/2026 - 20/11/2026 (F. de Emisión)  Estado: Pendiente"],
+    [],
+    [],
+    ["Comprobante", null, "Nro.", "Cliente", "Razón Social", null, "Fecha", "Total", "Saldo", "Venci.", "Vendedor", "Esta."],
+    ["Moneda :", "PES"],
+    [],
+    ["Anticipo", null, 6786, 43253, "PABLO LOPEZ EMANUEL", null, 46342, -691019.38, -691019.38, null, null, "PEN"],
+    ["N.C. A Electronica", null, 14060, 57675, " MAS FERRETERIAS S.A", null, 46342, -381018.79, -381018.79, null, "MERCADOLIBRE", "PEN"],
+    ["Factura A Electronica", null, 97213, 91, "AUSTRAL TECH S.A.", null, "18/11/2026", "31.169,98", "31.169,98", "03/12/2026", null, "PEN"],
+    [],
+    [null, null, null, null, null, "Total", "PES", 126836763.69, 125277707.79, null, null, null],
+  ];
+
+  const leida = await leerPlanilla(buffer([["Recuperado_Hoja1", filas]]));
+  const { validas, rechazadas } = normalizarFilas(leida.filas, {
+    filaEncabezado: leida.filaEncabezado,
+  });
+
+  assert.equal(leida.filaEncabezado, 9);
+  assert.equal(rechazadas.length, 0);
+  assert.equal(validas.length, 3);
+
+  assert.deepEqual(
+    validas.map((c) => c.codigo),
+    ["ANT", "CEA", "FEA"],
+  );
+  assert.equal(validas[0].numero, 6786);
+  assert.equal(validas[1].cliente_codigo, "57675");
+  assert.equal(validas[2].fecha, "2026-11-18");
+  assert.equal(validas[2].fecha_vencimiento, "2026-12-03");
+  assert.equal(validas[2].estado, "PEN");
+  assert.equal(validas[2].total, 31169.98);
+});

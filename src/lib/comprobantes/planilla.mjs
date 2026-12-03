@@ -9,7 +9,7 @@
  */
 
 import { elegirHoja, leerFilas, leerLibro, texto } from "../excel.mjs";
-import { codigoConocido, esNotaCredito, normalizarNumero } from "./identity.mjs";
+import { codigoDesdeDescripcion, esNotaCredito, normalizarNumero } from "./identity.mjs";
 import { evaluarNotificabilidad } from "./reglas.mjs";
 
 /**
@@ -18,16 +18,19 @@ import { evaluarNotificabilidad } from "./reglas.mjs";
  * También deciden qué hoja se lee: ver `elegirHoja`.
  */
 const ALIAS = {
-  codigo: ["cod", "codigo"],
+  // El export normalizado trae `Cód.`/`Código` con FEA, FEB…; el export crudo
+  // del ERP trae una sola columna `Comprobante` con la descripción
+  // ("Factura A Electronica"). `codigoDesdeDescripcion` resuelve las dos.
+  codigo: ["cod", "codigo", "comprobante"],
   comprobante: ["comprobante"],
   numero: ["nro", "numero"],
   cliente: ["cliente"],
   razon_social: ["razon social"],
   fecha: ["fecha"],
-  vencimiento: ["f venci", "fecha vencimiento", "vencimiento"],
+  vencimiento: ["f venci", "fecha vencimiento", "vencimiento", "venci"],
   pago: ["f de pago", "fecha de pago", "fecha pago"],
   anulacion: ["fecha anulacion"],
-  estado: ["estado"],
+  estado: ["estado", "esta", "est"],
   condicion_venta: ["condicion de venta"],
   letra: ["letra"],
   moneda: ["moneda"],
@@ -156,8 +159,8 @@ function normalizarFila(fila) {
   const numero = normalizarNumero(fila.numero);
   if (!numero) return { error: "numero_invalido" };
 
-  const codigo = texto(fila.codigo).toUpperCase();
-  if (!codigoConocido(codigo)) return { error: "codigo_desconocido" };
+  const codigo = codigoDesdeDescripcion(fila.codigo);
+  if (!codigo) return { error: "codigo_desconocido" };
 
   const razonSocial = texto(fila.razon_social);
   if (!razonSocial) return { error: "razon_social_vacia" };
@@ -213,6 +216,19 @@ function normalizarFila(fila) {
 }
 
 /**
+ * Fila de relleno del export (por ejemplo "Moneda : PES" debajo del encabezado
+ * o el renglón "Total" al pie). No tiene número, cliente ni razón social: no es
+ * un comprobante y no debe contarse como rechazo.
+ */
+function esFilaAccesoria(fila) {
+  return (
+    texto(fila.numero) === "" &&
+    texto(fila.cliente) === "" &&
+    texto(fila.razon_social) === ""
+  );
+}
+
+/**
  * Convierte las filas crudas en comprobantes normalizados.
  *
  * Separa dos cosas distintas:
@@ -225,6 +241,8 @@ export function normalizarFilas(filas = [], { filaEncabezado = 1 } = {}) {
   const rechazadas = [];
 
   filas.forEach((fila, indice) => {
+    if (esFilaAccesoria(fila)) return;
+
     const resultado = normalizarFila(fila);
 
     if (resultado.error) {
