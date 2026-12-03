@@ -17,20 +17,20 @@ function entrada(overrides = {}) {
 test("el asunto dice cuántos comprobantes hay cuando son varios", () => {
   assert.equal(
     asuntoDelCorreo([entrada(), entrada({ id: 2, numero: 2 })]),
-    "Comprobantes pendientes de pago (2)",
+    "Comprobantes pendientes (2)",
   );
 });
 
 test("el asunto va en singular con un solo comprobante", () => {
   assert.equal(
     asuntoDelCorreo([entrada()]),
-    "Comprobante pendiente de pago",
+    "Comprobante pendiente",
   );
 });
 
 test("el asunto no rompe sin comprobantes", () => {
-  assert.equal(asuntoDelCorreo([]), "Comprobantes pendientes de pago");
-  assert.equal(asuntoDelCorreo(), "Comprobantes pendientes de pago");
+  assert.equal(asuntoDelCorreo([]), "Comprobantes pendientes");
+  assert.equal(asuntoDelCorreo(), "Comprobantes pendientes");
 });
 
 test("el texto saluda al cliente por su razón social", async () => {
@@ -42,16 +42,15 @@ test("el texto saluda al cliente por su razón social", async () => {
   assert.match(texto, /AUSTRAL TECH S\.A\./);
 });
 
-test("el texto lista cada comprobante con su vencimiento", async () => {
+test("el texto lista cada comprobante sin el vencimiento", async () => {
   const { texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada(), entrada({ id: 2, codigo: "CEA", numero: 14068, letra: null, fecha_vencimiento: null })],
   });
 
   assert.match(texto, /FEA A 00097213/);
-  assert.match(texto, /FEA A 00097213 — vence 10\/12\/2026/);
   assert.match(texto, /CEA 00014068/);
-  assert.doesNotMatch(texto, /CEA 00014068 — vence/);
+  assert.doesNotMatch(texto, /vence/);
 });
 
 test("el texto avisa que los comprobantes van adjuntos", async () => {
@@ -82,34 +81,34 @@ test("el HTML escapa lo que viene de los datos", async () => {
   assert.match(html, /A&lt;B/);
 });
 
-test("el HTML muestra las etiquetas y el vencimiento formateado", async () => {
+test("el HTML muestra las etiquetas de los comprobantes", async () => {
   const { html } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
 
   assert.match(html, /FEA A 00097213/);
-  assert.match(html, /10\/12\/2026/);
+  assert.doesNotMatch(html, /10\/12\/2026/);
 });
 
-test("no inventa una fecha cuando el comprobante no tiene vencimiento", async () => {
+test("no muestra el vencimiento en ningún formato", async () => {
   const { html, texto } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada({ fecha_vencimiento: null })],
   });
 
   assert.doesNotMatch(texto, /vence/);
-  assert.match(html, /—/);
+  assert.doesNotMatch(html, /10\/12\/2026/);
 });
 
-test("el HTML titula las columnas con los encabezados de la plantilla", async () => {
+test("el HTML titula la tabla con el encabezado de la plantilla", async () => {
   const { html } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
 
   assert.match(html, />Comprobante<\/th>/);
-  assert.match(html, />Vencimiento<\/th>/);
+  assert.doesNotMatch(html, />Vencimiento<\/th>/);
 });
 
 test("el HTML se renderiza con la estructura y componentes de React Email", async () => {
@@ -123,14 +122,29 @@ test("el HTML se renderiza con la estructura y componentes de React Email", asyn
   assert.match(html, /data-skip-in-text="true"/);
 });
 
-test("el HTML evita <hr> para que Gmail no recorte el pie de página", async () => {
+test("el HTML evita <hr> para que Gmail no recorte el mensaje", async () => {
   const { html } = await cuerpoDelCorreo({
     razonSocial: "AUSTRAL TECH S.A.",
     entradas: [entrada()],
   });
 
   assert.doesNotMatch(html, /<hr\b/i);
-  assert.match(html, /border-top:1px solid #e4e4e7/);
+});
+
+test("la nota automática viaja en el cuerpo, antes del cierre", async () => {
+  const { html, texto } = await cuerpoDelCorreo({
+    razonSocial: "AUSTRAL TECH S.A.",
+    entradas: [entrada()],
+  });
+
+  for (const cuerpo of [texto, html]) {
+    const nota = cuerpo.indexOf("esta casilla no es supervisada");
+    const cierre = cuerpo.indexOf("Saludos,");
+
+    assert.ok(nota >= 0, "la nota automática está presente");
+    assert.ok(cierre >= 0, "el cierre está presente");
+    assert.ok(nota < cierre, "la nota automática va antes del cierre");
+  }
 });
 
 test("el cierre y la nota son los mismos en el texto plano y en el HTML", async () => {
@@ -140,8 +154,10 @@ test("el cierre y la nota son los mismos en el texto plano y en el HTML", async 
   });
 
   for (const cuerpo of [texto, html]) {
-    assert.match(cuerpo, /Aloi Sanitarios/);
+    assert.match(cuerpo, /Materiales Sanitarios/);
+    assert.doesNotMatch(cuerpo, /Aloi Sanitarios/);
     assert.match(cuerpo, /esta casilla no es supervisada/);
+    assert.doesNotMatch(cuerpo, /puede ignorar este mensaje/);
     assert.doesNotMatch(cuerpo, /Su estudio contable/);
   }
 });

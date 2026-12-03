@@ -93,7 +93,7 @@ test("manda un correo por cliente con sus PDFs y devuelve las entradas incluidas
     falso.enviados[0].attachments.map((adjunto) => adjunto.filename),
     ["FEA-97213.pdf"],
   );
-  assert.match(falso.enviados[0].subject, /Comprobante pendiente de pago/);
+  assert.match(falso.enviados[0].subject, /Comprobante pendiente/);
   assert.deepEqual(resultado.entradas, [11]);
   assert.equal(resultado.resultados[0].estado, "enviado");
   assert.equal(resultado.resultados[0].comprobantes, 1);
@@ -194,7 +194,7 @@ test("adjunta y lista solo los comprobantes que tienen PDF", async () => {
   );
 
   assert.equal(falso.enviados[0].attachments.length, 1);
-  assert.match(falso.enviados[0].subject, /Comprobante pendiente de pago/);
+  assert.match(falso.enviados[0].subject, /Comprobante pendiente/);
   assert.doesNotMatch(falso.enviados[0].text, /CEA/);
   assert.deepEqual(resultado.entradas, [11]);
   assert.equal(resultado.resultados[0].sin_pdf, 1);

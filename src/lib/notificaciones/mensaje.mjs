@@ -23,10 +23,7 @@ import {
   render,
 } from "react-email";
 
-import {
-  etiquetaComprobante,
-  formatearFechaCorta,
-} from "../comprobantes/etiqueta.mjs";
+import { etiquetaComprobante } from "../comprobantes/etiqueta.mjs";
 
 const h = createElement;
 
@@ -37,18 +34,16 @@ const h = createElement;
  */
 const PLANTILLA = {
   asunto: {
-    singular: "Comprobante pendiente de pago",
-    plural: "Comprobantes pendientes de pago",
+    singular: "Comprobante pendiente",
+    plural: "Comprobantes pendientes",
   },
   intro:
-    "Le escribimos para recordarle los comprobantes que siguen pendientes de pago:",
+    "Le escribimos para recordarle los comprobantes que posee pendientes:",
   adjuntos: "Adjuntamos los comprobantes en PDF en este correo.",
-  aviso: "Si el pago ya fue realizado, puede ignorar este mensaje.",
   despedida: "Saludos,",
-  firma: "Aloi Sanitarios",
+  firma: "Materiales Sanitarios",
   nota: "Este es un mensaje automático generado por el sistema de notificaciones. Por favor, no responda a este correo ya que esta casilla no es supervisada.",
   encabezadoComprobante: "Comprobante",
-  encabezadoVencimiento: "Vencimiento",
 };
 
 const ESTILOS = {
@@ -125,17 +120,6 @@ const ESTILOS = {
     letterSpacing: "0.05em",
     color: "#71717a",
   },
-  thRight: {
-    backgroundColor: "#fafafa",
-    borderBottom: "1px solid #e4e4e7",
-    padding: "10px 14px",
-    textAlign: "right",
-    fontSize: "11px",
-    fontWeight: 600,
-    textTransform: "uppercase",
-    letterSpacing: "0.05em",
-    color: "#71717a",
-  },
   td: {
     borderBottom: "1px solid #f4f4f5",
     padding: "11px 14px",
@@ -143,14 +127,6 @@ const ESTILOS = {
     fontSize: "13px",
     fontWeight: 600,
     color: "#18181b",
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-  },
-  tdRight: {
-    borderBottom: "1px solid #f4f4f5",
-    padding: "11px 14px",
-    textAlign: "right",
-    fontSize: "13px",
-    color: "#52525b",
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
   },
   callout: {
@@ -166,28 +142,26 @@ const ESTILOS = {
     lineHeight: "1.5",
     margin: "0",
   },
-  aviso: {
-    fontSize: "12px",
-    color: "#71717a",
-    lineHeight: "1.5",
-    margin: "0 0 20px",
+  nota: {
+    backgroundColor: "#f4f4f5",
+    border: "1px solid #d4d4d8",
+    borderLeft: "4px solid #71717a",
+    borderRadius: "8px",
+    padding: "14px 16px",
+    margin: "0 0 22px",
+  },
+  notaTexto: {
+    fontSize: "13px",
+    fontWeight: 500,
+    color: "#3f3f46",
+    lineHeight: "1.55",
+    margin: "0",
   },
   firma: {
     fontSize: "14px",
     color: "#18181b",
     lineHeight: "1.5",
     margin: "0",
-  },
-  footer: {
-    padding: "16px 28px 20px",
-    borderTop: "1px solid #e4e4e7",
-    backgroundColor: "#fafafa",
-  },
-  nota: {
-    margin: "0",
-    color: "#71717a",
-    fontSize: "12px",
-    lineHeight: "1.5",
   },
 };
 
@@ -212,14 +186,11 @@ function saludoDe(razonSocial) {
   return nombre ? `Hola ${nombre}:` : "Hola, cliente:";
 }
 
-/** Línea de texto plano: `FEA A 00097213 — vence 10/12/2026`. */
+/** Línea de texto plano: `FEA A 00097213`. */
 function lineaDe(entrada) {
   const etiqueta = etiquetaComprobante(entrada);
-  const vencimiento = entrada?.fecha_vencimiento
-    ? ` — vence ${formatearFechaCorta(entrada.fecha_vencimiento)}`
-    : "";
 
-  return `${etiqueta}${vencimiento}`;
+  return `${etiqueta}`;
 }
 
 function textoDelCorreo(saludo, lista) {
@@ -232,13 +203,10 @@ function textoDelCorreo(saludo, lista) {
     "",
     PLANTILLA.adjuntos,
     "",
-    PLANTILLA.aviso,
+    PLANTILLA.nota,
     "",
     PLANTILLA.despedida,
     PLANTILLA.firma,
-    "",
-    "---",
-    PLANTILLA.nota,
   ].join("\n");
 }
 
@@ -289,11 +257,6 @@ export function CorreoComprobantesPendientes({ saludo, entradas = [] } = {}) {
                   "tr",
                   null,
                   h("th", { style: ESTILOS.th }, PLANTILLA.encabezadoComprobante),
-                  h(
-                    "th",
-                    { style: ESTILOS.thRight },
-                    PLANTILLA.encabezadoVencimiento,
-                  ),
                 ),
               ),
               h(
@@ -312,11 +275,6 @@ export function CorreoComprobantesPendientes({ saludo, entradas = [] } = {}) {
                     "tr",
                     { key: entrada?.id ?? indice },
                     h("td", { style: estiloIzq }, etiquetaComprobante(entrada)),
-                    h(
-                      "td",
-                      { style: estiloDer },
-                      formatearFechaCorta(entrada?.fecha_vencimiento),
-                    ),
                   );
                 }),
               ),
@@ -327,7 +285,11 @@ export function CorreoComprobantesPendientes({ saludo, entradas = [] } = {}) {
             { style: ESTILOS.callout },
             h(Text, { style: ESTILOS.calloutText }, PLANTILLA.adjuntos),
           ),
-          h(Text, { style: ESTILOS.aviso }, PLANTILLA.aviso),
+          h(
+            "div",
+            { style: ESTILOS.nota },
+            h(Text, { style: ESTILOS.notaTexto }, PLANTILLA.nota),
+          ),
           h(
             Text,
             { style: ESTILOS.firma },
@@ -335,11 +297,6 @@ export function CorreoComprobantesPendientes({ saludo, entradas = [] } = {}) {
             h("br", null),
             h("strong", null, PLANTILLA.firma),
           ),
-        ),
-        h(
-          Section,
-          { style: ESTILOS.footer },
-          h(Text, { style: ESTILOS.nota }, PLANTILLA.nota),
         ),
       ),
     ),
