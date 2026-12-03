@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   CAMPOS,
+  LIMITE_MAXIMO,
   LIMITE_POR_DEFECTO,
   construirConsulta,
   leerTotal,
@@ -54,6 +55,32 @@ export async function buscarClientes({
     total: leerTotal(respuesta.headers.get("content-range"), filas?.length ?? 0),
     clientes: filas ?? [],
   };
+}
+
+/**
+ * Cartera completa para la exportación a Excel.
+ *
+ * Recorre `buscarClientes` página por página (el máximo que acepta la API) para
+ * no depender de un límite implícito de PostgREST ni de las filas que la vista
+ * tenga cargadas en memoria. El orden es el de `nro_cliente` ascendente.
+ */
+export async function listarCartera() {
+  const todos = [];
+  let desplazamiento = 0;
+
+  for (;;) {
+    const { total, clientes } = await buscarClientes({
+      limite: LIMITE_MAXIMO,
+      desplazamiento,
+    });
+
+    todos.push(...clientes);
+
+    if (clientes.length === 0 || todos.length >= total) break;
+    desplazamiento += clientes.length;
+  }
+
+  return todos;
 }
 
 /** Cliente puntual para `GET /api/clientes/[nroCliente]`, o `null` si no existe. */

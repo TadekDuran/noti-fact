@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   AlertCircle,
   Clock,
+  Download,
   FileText,
   Mail,
   Pencil,
@@ -30,6 +31,7 @@ import { FAMILIAS_PLANILLA } from '@/lib/planillas.mjs';
 import { posicionMenu } from '@/lib/ui/menu.mjs';
 import EditarClienteDialog from '@/components/clientes/editar-cliente-dialog';
 import EliminarClienteDialog from '@/components/clientes/eliminar-cliente-dialog';
+import ExportarClientesDialog from '@/components/clientes/exportar-clientes-dialog';
 import NotificarClientesDialog from '@/components/clientes/notificar-clientes-dialog';
 import { Button } from '@/components/ui';
 
@@ -112,12 +114,14 @@ export default function ClientesView({
   onSaveClient,
   onDeleteClient,
   onNotifyClients,
+  onExport,
 }) {
   const [busqueda, setBusqueda] = useState('');
   const [canal, setCanal] = useState('Todos');
   const [estado, setEstado] = useState('Todos');
   const [seleccionadosIds, setSeleccionadosIds] = useState([]);
   const [notificarAbierto, setNotificarAbierto] = useState(false);
+  const [exportarAbierto, setExportarAbierto] = useState(false);
   const [menuFila, setMenuFila] = useState(null);
   const [editandoId, setEditandoId] = useState(null);
   const [eliminandoId, setEliminandoId] = useState(null);
@@ -396,6 +400,16 @@ export default function ClientesView({
             title="Actualizar la cartera subiendo una planilla de contactos (cualquier formato de hoja de cálculo)"
           >
             {importing ? importingLabel : 'Importar cartera'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Download}
+            onClick={() => setExportarAbierto(true)}
+            disabled={importing || status !== 'ready' || clients.length === 0}
+            title="Descargar un Excel con el código, la razón social y los medios de comunicación de todos los clientes"
+          >
+            Exportar cartera
           </Button>
           <Button
             variant="secondary"
@@ -748,6 +762,13 @@ export default function ClientesView({
           </div>
         </>
       ) : null}
+
+      <ExportarClientesDialog
+        key={`exportar-${exportarAbierto ? 'abierto' : 'cerrado'}`}
+        open={exportarAbierto}
+        onClose={() => setExportarAbierto(false)}
+        onExport={onExport}
+      />
 
       <NotificarClientesDialog
         key={`notificar-${notificarAbierto ? 'abierto' : 'cerrado'}`}

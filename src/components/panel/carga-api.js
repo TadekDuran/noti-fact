@@ -177,6 +177,35 @@ export async function listarClientes({
 }
 
 /**
+ * Exporta la cartera completa desde `GET /api/clientes/export`.
+ *
+ * Devuelve el archivo como `Blob` y el nombre sugerido por el servidor. La
+ * descarga la dispara la capa de UI: acá solo se trae el binario.
+ */
+export async function exportarClientes() {
+  const respuesta = await fetch('/api/clientes/export');
+
+  if (!respuesta.ok) {
+    const cuerpo = await leerJson(respuesta);
+    throw new Error(
+      cuerpo?.error ?? `No se pudo exportar la cartera (${respuesta.status}).`,
+    );
+  }
+
+  return {
+    blob: await respuesta.blob(),
+    nombre: nombreDesdeDisposicion(
+      respuesta.headers.get('content-disposition'),
+    ),
+  };
+}
+
+function nombreDesdeDisposicion(valor) {
+  const coincidencia = /filename="?([^";]+)"?/i.exec(valor ?? '');
+  return coincidencia?.[1] ?? 'cartera-clientes.xlsx';
+}
+
+/**
  * Edición parcial de un cliente: `PATCH /api/clientes/[nroCliente]`.
  *
  * `cambios` solo trae los campos modificados (`razon_social`, `emails`,

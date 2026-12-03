@@ -12,6 +12,7 @@ import { describirResultado } from '@/lib/notificaciones/vista.mjs';
 import {
   actualizarCliente,
   borrarCliente,
+  exportarClientes,
   importarClientes,
   notificarClientes,
   previsualizarImportacion,
@@ -28,6 +29,23 @@ const RESUMEN_ENTRADAS_VACIO = {
   notificadas: 0,
   porCliente: [],
 };
+
+/**
+ * Dispara la descarga de un blob en el navegador. El object URL se libera
+ * después del clic para que el navegador termine de leerlo.
+ */
+function descargarArchivo(blob, nombre) {
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement('a');
+
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
 
 function aClientes(filas, porCliente) {
   const indice = indexarResumenPorCliente(porCliente);
@@ -134,6 +152,17 @@ export default function ClientesModule() {
   }
 
   /**
+   * Exportación a Excel de toda la cartera. El servidor arma el archivo con los
+   * clientes persistidos, no con las filas cargadas en pantalla; acá solo se
+   * dispara la descarga del navegador.
+   */
+  async function handleExportarClientes() {
+    const { blob, nombre } = await exportarClientes();
+    descargarArchivo(blob, nombre);
+    showToast('Cartera de clientes exportada.');
+  }
+
+  /**
    * Primer paso de la importación: lee la planilla y cuenta qué cambiaría, sin
    * escribir. El diálogo de confirmación muestra esos números y recién ahí se
    * dispara la importación real.
@@ -208,6 +237,7 @@ export default function ClientesModule() {
         onSaveClient={handleGuardarCliente}
         onDeleteClient={handleEliminarCliente}
         onNotifyClients={handleNotificarClientes}
+        onExport={handleExportarClientes}
       />
 
       <ConfirmarImportacionDialog
